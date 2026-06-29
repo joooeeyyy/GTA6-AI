@@ -10,6 +10,10 @@ import {
 } from '../api/gta6.js'
 import { API } from '../config/api.js'
 import AuthBar from '../components/AuthBar.jsx'
+import bundledMap from '../data/layers.json'
+import bundledMissions from '../data/missions.json'
+
+const clone = (o) => JSON.parse(JSON.stringify(o))
 
 const PALETTE = ['#22d3ee', '#f59e0b', '#a78bfa', '#34d399', '#f472b6', '#60a5fa', '#f87171']
 
@@ -32,10 +36,12 @@ export default function AdminDashboard() {
   const { user, loading } = useAuth()
   const admin = REQUIRE_ADMIN ? isAdmin(user) : true
 
-  const [config, setConfig] = useState(null)
-  const [missionsDoc, setMissionsDoc] = useState(null)
-  const [missionsText, setMissionsText] = useState('')
-  const [selectedLayerId, setSelectedLayerId] = useState(null)
+  // Initialise from bundled data so the editor renders instantly; the server
+  // copy (if any) overlays it once loaded. Never blocks the UI on the network.
+  const [config, setConfig] = useState(() => clone(bundledMap))
+  const [missionsDoc, setMissionsDoc] = useState(bundledMissions)
+  const [missionsText, setMissionsText] = useState(() => JSON.stringify(bundledMissions, null, 2))
+  const [selectedLayerId, setSelectedLayerId] = useState(() => bundledMap.layers[0]?.id || null)
   const [placingItemId, setPlacingItemId] = useState(null)
   const [status, setStatus] = useState('')
 
@@ -55,19 +61,29 @@ export default function AdminDashboard() {
     placingRef.current = placingItemId
   }, [placingItemId])
 
-  // Load map + missions for editing.
+  // Refresh from the gta6 node if it's reachable. The UI is already showing
+  // bundled data, so a slow/failed/missing backend never blocks the editor —
+  // each load is independent and tolerant of errors.
   useEffect(() => {
     if (!admin) return
     let cancelled = false
-    Promise.all([loadMapData(), loadMissions()]).then(([map, missions]) => {
-      if (cancelled) return
-      // Deep clone so edits don't mutate the service cache.
-      const cloned = JSON.parse(JSON.stringify(map))
-      setConfig(cloned)
-      setSelectedLayerId(cloned.layers[0]?.id || null)
-      setMissionsDoc(missions)
-      setMissionsText(JSON.stringify(missions, null, 2))
-    })
+    loadMapData()
+      .then((map) => {
+        if (cancelled || !map || !Array.isArray(map.layers)) return
+        const cloned = clone(map) // don't mutate the service cache while editing
+        setConfig(cloned)
+        setSelectedLayerId((prev) =>
+          cloned.layers.some((l) => l.id === prev) ? prev : cloned.layers[0]?.id || null,
+        )
+      })
+      .catch(() => {})
+    loadMissions()
+      .then((missions) => {
+        if (cancelled || !missions) return
+        setMissionsDoc(missions)
+        setMissionsText(JSON.stringify(missions, null, 2))
+      })
+      .catch(() => {})
     return () => {
       cancelled = true
     }
@@ -163,10 +179,6 @@ export default function AdminDashboard() {
       </Centered>
     )
   }
-  if (!config) {
-    return <Centered>Loading map data…</Centered>
-  }
-
   const selectedLayer = config.layers.find((l) => l.id === selectedLayerId) || null
 
   // ---- Layer ops ----
