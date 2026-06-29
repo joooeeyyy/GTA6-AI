@@ -1,0 +1,579 @@
+import { useEffect, useRef, useState } from 'react'
+import L from 'leaflet'
+import { useAuth } from '../contexts/AuthContext.jsx'
+import { isAdmin } from '../config/admin.js'
+import {
+  loadMapData,
+  saveMapData,
+  loadMissions,
+  saveMissions,
+} from '../api/gta6.js'
+import { API } from '../config/api.js'
+import AuthBar from '../components/AuthBar.jsx'
+
+const PALETTE = ['#22d3ee', '#f59e0b', '#a78bfa', '#34d399', '#f472b6', '#60a5fa', '#f87171']
+
+// Default category layers the dashboard can seed with one click.
+const PRESET_LAYERS = [
+  { id: 'weapons', label: 'Weapons', color: '#f87171' },
+  { id: 'cars', label: 'Cars', color: '#60a5fa' },
+  { id: 'missions', label: 'Missions', color: '#34d399' },
+  { id: 'collectibles', label: 'Collectibles', color: '#22d3ee' },
+  { id: 'businesses', label: 'Businesses', color: '#a78bfa' },
+]
+
+let idSeq = 0
+const newId = (prefix) => `${prefix}-${Date.now().toString(36)}-${idSeq++}`
+
+export default function AdminDashboard() {
+  const { user, loading } = useAuth()
+  const admin = isAdmin(user)
+
+  const [config, setConfig] = useState(null)
+  const [missionsDoc, setMissionsDoc] = useState(null)
+  const [missionsText, setMissionsText] = useState('')
+  const [selectedLayerId, setSelectedLayerId] = useState(null)
+  const [placingItemId, setPlacingItemId] = useState(null)
+  const [status, setStatus] = useState('')
+
+  // AI generation panel
+  const [aiCategory, setAiCategory] = useState('weapons')
+  const [aiPrompt, setAiPrompt] = useState('')
+  const [aiBusy, setAiBusy] = useState(false)
+
+  const mapEl = useRef(null)
+  const mapRef = useRef(null)
+  const overlayRef = useRef(null)
+  const markerLayerRef = useRef(null)
+  const placingRef = useRef(null) // latest placingItemId for the map click handler
+
+  // Keep a ref in sync so the (once-bound) Leaflet click handler sees current value.
+  useEffect(() => {
+    placingRef.current = placingItemId
+  }, [placingItemId])
+
+  // Load map + missions for editing.
+  useEffect(() => {
+    if (!admin) return
+    let cancelled = false
+    Promise.all([loadMapData(), loadMissions()]).then(([map, missions]) => {
+      if (cancelled) return
+      // Deep clone so edits don't mutate the service cache.
+      const cloned = JSON.parse(JSON.stringify(map))
+      setConfig(cloned)
+      setSelectedLayerId(cloned.layers[0]?.id || null)
+      setMissionsDoc(missions)
+      setMissionsText(JSON.stringify(missions, null, 2))
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [admin])
+
+  // Init Leaflet once we have config.
+  useEffect(() => {
+    if (!config || mapRef.current || !mapEl.current) return
+    const map = L.map(mapEl.current, {
+      crs: L.CRS.Simple,
+      minZoom: -3,
+      maxZoom: 2,
+      zoomSnap: 0.25,
+      attributionControl: false,
+    })
+    markerLayerRef.current = L.layerGroup().addTo(map)
+    mapRef.current = map
+
+    // Click to place the currently-selected item.
+    map.on('click', (e) => {
+      const targetId = placingRef.current
+      if (!targetId) return
+      const h = mapRef.current._gta6Height || 6000
+      const x = Math.round(e.latlng.lng)
+      const y = Math.round(h - e.latlng.lat) // invert the CRS.Simple flip
+      setConfig((prev) => moveItem(prev, targetId, x, y))
+      setPlacingItemId(null)
+      setStatus('Pin placed. Remember to Save map.')
+    })
+
+    return () => {
+      map.remove()
+      mapRef.current = null
+      overlayRef.current = null
+    }
+  }, [config])
+
+  // (Re)build overlay + bounds when dimensions/image change.
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !config) return
+    const { mapWidth: w, mapHeight: h, mapImage } = config
+    map._gta6Height = h
+    const bounds = [
+      [0, 0],
+      [h, w],
+    ]
+    if (overlayRef.current) overlayRef.current.remove()
+    overlayRef.current = L.imageOverlay(mapImage, bounds).addTo(map)
+    map.fitBounds(bounds)
+    map.setMaxBounds(L.latLngBounds(bounds).pad(0.25))
+  }, [config?.mapImage, config?.mapWidth, config?.mapHeight])
+
+  // Redraw markers when items change.
+  useEffect(() => {
+    const group = markerLayerRef.current
+    if (!group || !config) return
+    group.clearLayers()
+    const h = config.mapHeight
+    config.layers.forEach((layer) => {
+      layer.items.forEach((item) => {
+        const marker = L.circleMarker([h - item.y, item.x], {
+          radius: 8,
+          color: layer.color,
+          weight: 2,
+          fillColor: layer.color,
+          fillOpacity: item.id === placingItemId ? 0.2 : 0.85,
+        })
+        marker.bindTooltip(`${item.name} (${layer.label})`, { direction: 'top' })
+        marker.addTo(group)
+      })
+    })
+  }, [config, placingItemId])
+
+  if (loading) {
+    return <Centered>Checking sign-in…</Centered>
+  }
+  if (!user || !admin) {
+    return (
+      <Centered>
+        <div className="w-80 rounded-2xl bg-slate-900 p-5 text-center ring-1 ring-white/10">
+          <h1 className="text-lg font-black">Admin access required</h1>
+          <p className="mt-1 text-xs text-slate-400">
+            {user
+              ? 'Your account is not an administrator for the gta6 node.'
+              : 'Sign in with an administrator account to edit the map.'}
+          </p>
+          <AuthBar />
+          <a href="/" className="mt-3 block text-xs text-cyan-400 hover:underline">
+            ← Back to the map
+          </a>
+        </div>
+      </Centered>
+    )
+  }
+  if (!config) {
+    return <Centered>Loading map data…</Centered>
+  }
+
+  const selectedLayer = config.layers.find((l) => l.id === selectedLayerId) || null
+
+  // ---- Layer ops ----
+  const addPresetLayer = (preset) => {
+    if (config.layers.some((l) => l.id === preset.id)) {
+      setSelectedLayerId(preset.id)
+      return
+    }
+    setConfig((prev) => ({
+      ...prev,
+      layers: [...prev.layers, { ...preset, items: [] }],
+    }))
+    setSelectedLayerId(preset.id)
+  }
+
+  const addCustomLayer = () => {
+    const id = newId('layer')
+    const color = PALETTE[config.layers.length % PALETTE.length]
+    setConfig((prev) => ({
+      ...prev,
+      layers: [...prev.layers, { id, label: 'New layer', color, items: [] }],
+    }))
+    setSelectedLayerId(id)
+  }
+
+  const updateLayer = (layerId, patch) =>
+    setConfig((prev) => ({
+      ...prev,
+      layers: prev.layers.map((l) => (l.id === layerId ? { ...l, ...patch } : l)),
+    }))
+
+  const deleteLayer = (layerId) => {
+    if (!confirm('Delete this layer and all its items?')) return
+    setConfig((prev) => {
+      const layers = prev.layers.filter((l) => l.id !== layerId)
+      return { ...prev, layers }
+    })
+    setSelectedLayerId((prev) => (prev === layerId ? config.layers[0]?.id || null : prev))
+  }
+
+  // ---- Item ops ----
+  const addItem = (layerId) => {
+    const item = {
+      id: newId('itm'),
+      name: 'New marker',
+      note: '',
+      x: Math.round(config.mapWidth / 2),
+      y: Math.round(config.mapHeight / 2),
+    }
+    setConfig((prev) => ({
+      ...prev,
+      layers: prev.layers.map((l) =>
+        l.id === layerId ? { ...l, items: [...l.items, item] } : l,
+      ),
+    }))
+    setPlacingItemId(item.id)
+    setStatus('Click the map to place the new marker.')
+  }
+
+  const updateItem = (layerId, itemId, patch) =>
+    setConfig((prev) => ({
+      ...prev,
+      layers: prev.layers.map((l) =>
+        l.id === layerId
+          ? { ...l, items: l.items.map((i) => (i.id === itemId ? { ...i, ...patch } : i)) }
+          : l,
+      ),
+    }))
+
+  const deleteItem = (layerId, itemId) =>
+    setConfig((prev) => ({
+      ...prev,
+      layers: prev.layers.map((l) =>
+        l.id === layerId ? { ...l, items: l.items.filter((i) => i.id !== itemId) } : l,
+      ),
+    }))
+
+  // ---- AI generation ----
+  const generate = async () => {
+    if (!aiPrompt.trim() || aiBusy || !selectedLayer) return
+    setAiBusy(true)
+    setStatus('Generating with AI…')
+    try {
+      const res = await fetch(API.ai.generateLocations, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          category: aiCategory,
+          prompt: aiPrompt,
+          mapWidth: config.mapWidth,
+          mapHeight: config.mapHeight,
+        }),
+      })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`)
+      const items = (data.items || []).map((i) => ({ ...i, id: newId('itm') }))
+      if (!items.length) {
+        setStatus('AI returned no items — try a more specific prompt.')
+        return
+      }
+      setConfig((prev) => ({
+        ...prev,
+        layers: prev.layers.map((l) =>
+          l.id === selectedLayerId ? { ...l, items: [...l.items, ...items] } : l,
+        ),
+      }))
+      setStatus(`Added ${items.length} AI marker(s) to "${selectedLayer.label}". Review, reposition, then Save map.`)
+      setAiPrompt('')
+    } catch (err) {
+      setStatus(`AI error: ${err.message}`)
+    } finally {
+      setAiBusy(false)
+    }
+  }
+
+  // ---- Saving ----
+  const saveMap = async () => {
+    setStatus('Saving map…')
+    const ok = await saveMapData(config)
+    setStatus(ok ? 'Map saved to the gta6 node. ✓' : 'Map save failed — backend gta6 endpoint may not be live yet.')
+  }
+
+  const saveMissionsDoc = async () => {
+    let parsed
+    try {
+      parsed = JSON.parse(missionsText)
+    } catch (err) {
+      setStatus(`Missions JSON is invalid: ${err.message}`)
+      return
+    }
+    if (!Array.isArray(parsed?.missions)) {
+      setStatus('Missions JSON must have a top-level "missions" array.')
+      return
+    }
+    setStatus('Saving missions…')
+    const ok = await saveMissions(parsed)
+    setMissionsDoc(parsed)
+    setStatus(ok ? 'Missions saved to the gta6 node. ✓' : 'Missions save failed — backend gta6 endpoint may not be live yet.')
+  }
+
+  return (
+    <div className="flex h-full w-full flex-col bg-slate-950 text-slate-100 md:flex-row">
+      {/* Editor panel */}
+      <div className="flex w-full flex-col overflow-y-auto border-r border-white/10 md:w-[420px]">
+        <header className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-white/10 bg-slate-950/95 px-4 py-3 backdrop-blur">
+          <div>
+            <h1 className="text-base font-black">gta6 Admin</h1>
+            <p className="text-[10px] text-slate-400">Map areas · AI markers · missions</p>
+          </div>
+          <a href="/" className="text-xs font-bold text-cyan-400 hover:underline">
+            View map →
+          </a>
+        </header>
+
+        <div className="space-y-4 p-4">
+          {status && (
+            <div className="rounded-lg bg-slate-800/80 px-3 py-2 text-xs text-cyan-200">{status}</div>
+          )}
+
+          {/* Map dimensions */}
+          <Section title="Map image">
+            <label className="block text-[11px] text-slate-400">Image URL / path</label>
+            <input
+              value={config.mapImage}
+              onChange={(e) => setConfig((p) => ({ ...p, mapImage: e.target.value }))}
+              className={inputCls}
+            />
+            <div className="mt-2 flex gap-2">
+              <NumberField
+                label="Width"
+                value={config.mapWidth}
+                onChange={(v) => setConfig((p) => ({ ...p, mapWidth: v }))}
+              />
+              <NumberField
+                label="Height"
+                value={config.mapHeight}
+                onChange={(v) => setConfig((p) => ({ ...p, mapHeight: v }))}
+              />
+            </div>
+          </Section>
+
+          {/* Layers */}
+          <Section title="Layers">
+            <div className="flex flex-wrap gap-1.5">
+              {config.layers.map((l) => (
+                <button
+                  key={l.id}
+                  onClick={() => setSelectedLayerId(l.id)}
+                  className={`rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ${
+                    l.id === selectedLayerId
+                      ? 'bg-slate-700 ring-cyan-400'
+                      : 'bg-slate-800/60 ring-white/10'
+                  }`}
+                  style={{ color: l.color }}
+                >
+                  {l.label} ({l.items.length})
+                </button>
+              ))}
+            </div>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {PRESET_LAYERS.map((p) => (
+                <button
+                  key={p.id}
+                  onClick={() => addPresetLayer(p)}
+                  disabled={config.layers.some((l) => l.id === p.id)}
+                  className="rounded border border-white/10 px-2 py-1 text-[11px] text-slate-300 hover:bg-slate-800 disabled:opacity-30"
+                >
+                  + {p.label}
+                </button>
+              ))}
+              <button
+                onClick={addCustomLayer}
+                className="rounded border border-white/10 px-2 py-1 text-[11px] text-slate-300 hover:bg-slate-800"
+              >
+                + Custom
+              </button>
+            </div>
+          </Section>
+
+          {/* Selected layer editor */}
+          {selectedLayer && (
+            <Section title={`Edit "${selectedLayer.label}"`}>
+              <div className="flex items-center gap-2">
+                <input
+                  value={selectedLayer.label}
+                  onChange={(e) => updateLayer(selectedLayer.id, { label: e.target.value })}
+                  className={inputCls}
+                />
+                <input
+                  type="color"
+                  value={selectedLayer.color}
+                  onChange={(e) => updateLayer(selectedLayer.id, { color: e.target.value })}
+                  className="h-9 w-9 shrink-0 cursor-pointer rounded border border-white/10 bg-transparent"
+                />
+                <button
+                  onClick={() => deleteLayer(selectedLayer.id)}
+                  className="shrink-0 rounded border border-rose-500/40 px-2 py-1.5 text-xs text-rose-300 hover:bg-rose-500/10"
+                >
+                  Delete
+                </button>
+              </div>
+
+              {/* AI generation */}
+              <div className="mt-3 rounded-lg border border-fuchsia-500/30 bg-fuchsia-500/5 p-2.5">
+                <p className="text-[11px] font-bold text-fuchsia-300">✨ Generate markers with AI</p>
+                <div className="mt-1.5 flex gap-2">
+                  <select
+                    value={aiCategory}
+                    onChange={(e) => setAiCategory(e.target.value)}
+                    className="rounded border border-white/10 bg-slate-800 px-2 py-1.5 text-xs"
+                  >
+                    {['weapons', 'cars', 'missions', 'collectibles', 'businesses'].map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <textarea
+                  value={aiPrompt}
+                  onChange={(e) => setAiPrompt(e.target.value)}
+                  placeholder='e.g. "5 weapon stashes hidden around the downtown marina"'
+                  rows={2}
+                  className={`${inputCls} mt-1.5 resize-none`}
+                />
+                <button
+                  onClick={generate}
+                  disabled={aiBusy || !aiPrompt.trim()}
+                  className="mt-1.5 w-full rounded bg-gradient-to-r from-fuchsia-500 to-cyan-500 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-40"
+                >
+                  {aiBusy ? 'Generating…' : `Generate into "${selectedLayer.label}"`}
+                </button>
+                <p className="mt-1 text-[10px] text-slate-500">
+                  AI places approximate pins — click 📍 then the map to fine-tune any marker.
+                </p>
+              </div>
+
+              {/* Items */}
+              <div className="mt-3 space-y-2">
+                {selectedLayer.items.map((item) => (
+                  <div key={item.id} className="rounded-lg bg-slate-800/60 p-2">
+                    <div className="flex gap-1.5">
+                      <input
+                        value={item.name}
+                        onChange={(e) => updateItem(selectedLayer.id, item.id, { name: e.target.value })}
+                        className={`${inputCls} text-xs`}
+                      />
+                      <button
+                        onClick={() => setPlacingItemId(placingItemId === item.id ? null : item.id)}
+                        title="Place on map"
+                        className={`shrink-0 rounded px-2 text-xs ${
+                          placingItemId === item.id
+                            ? 'bg-cyan-500 text-white'
+                            : 'border border-white/10 text-slate-300 hover:bg-slate-700'
+                        }`}
+                      >
+                        📍
+                      </button>
+                      <button
+                        onClick={() => deleteItem(selectedLayer.id, item.id)}
+                        className="shrink-0 rounded border border-rose-500/30 px-2 text-xs text-rose-300 hover:bg-rose-500/10"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                    <input
+                      value={item.note}
+                      onChange={(e) => updateItem(selectedLayer.id, item.id, { note: e.target.value })}
+                      placeholder="Note / hint"
+                      className={`${inputCls} mt-1 text-[11px]`}
+                    />
+                    <p className="mt-1 text-[10px] text-slate-500">
+                      x {item.x}, y {item.y}
+                    </p>
+                  </div>
+                ))}
+                <button
+                  onClick={() => addItem(selectedLayer.id)}
+                  className="w-full rounded border border-dashed border-white/15 py-1.5 text-xs text-slate-300 hover:bg-slate-800"
+                >
+                  + Add marker
+                </button>
+              </div>
+            </Section>
+          )}
+
+          <button
+            onClick={saveMap}
+            className="w-full rounded-lg bg-cyan-500 px-3 py-2.5 text-sm font-bold text-slate-950 hover:bg-cyan-400"
+          >
+            Save map to gta6 node
+          </button>
+
+          {/* Missions KB */}
+          <Section title="Mission knowledge base (AI training)">
+            <p className="text-[11px] text-slate-400">
+              The assistant uses these missions to advise stuck players. Edit the JSON, then save.
+              See AI_TRAINING.md for the schema and how the assistant is steered.
+            </p>
+            <textarea
+              value={missionsText}
+              onChange={(e) => setMissionsText(e.target.value)}
+              rows={12}
+              spellCheck={false}
+              className={`${inputCls} mt-2 font-mono text-[11px] leading-relaxed`}
+            />
+            <button
+              onClick={saveMissionsDoc}
+              className="mt-2 w-full rounded-lg bg-emerald-500 px-3 py-2 text-sm font-bold text-slate-950 hover:bg-emerald-400"
+            >
+              Save missions to gta6 node
+            </button>
+          </Section>
+        </div>
+      </div>
+
+      {/* Map */}
+      <div className="relative flex-1">
+        <div ref={mapEl} className="absolute inset-0" />
+        {placingItemId && (
+          <div className="pointer-events-none absolute left-1/2 top-3 z-[1000] -translate-x-1/2 rounded-full bg-cyan-500 px-4 py-1.5 text-xs font-bold text-slate-950 shadow-lg">
+            Click the map to place this marker
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+// Move an item to new coords across whatever layer holds it.
+function moveItem(config, itemId, x, y) {
+  return {
+    ...config,
+    layers: config.layers.map((l) => ({
+      ...l,
+      items: l.items.map((i) => (i.id === itemId ? { ...i, x, y } : i)),
+    })),
+  }
+}
+
+const inputCls =
+  'w-full rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-sm placeholder:text-slate-500 focus:border-cyan-400 focus:outline-none'
+
+function Section({ title, children }) {
+  return (
+    <section>
+      <h2 className="mb-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-500">{title}</h2>
+      {children}
+    </section>
+  )
+}
+
+function NumberField({ label, value, onChange }) {
+  return (
+    <label className="flex-1">
+      <span className="block text-[11px] text-slate-400">{label}</span>
+      <input
+        type="number"
+        value={value}
+        onChange={(e) => onChange(Math.max(1, Math.round(Number(e.target.value) || 0)))}
+        className={inputCls}
+      />
+    </label>
+  )
+}
+
+function Centered({ children }) {
+  return (
+    <div className="flex h-full w-full items-center justify-center bg-slate-950 text-sm text-slate-300">
+      {children}
+    </div>
+  )
+}

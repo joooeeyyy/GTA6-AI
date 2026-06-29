@@ -1,0 +1,24 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Leaflet core styles */
+@import 'leaflet/dist/leaflet.css';
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+/* Dark base so the map area never flashes white */
+body {
+  background: #0b1020;
+}
+
+/* Keep the Leaflet container dark */
+.leaflet-container {
+  background: #0b1020;
+  font-family: inherit;
+}

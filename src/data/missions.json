@@ -1,0 +1,47 @@
+{
+  "_comment": "Mission knowledge base for the AI assistant. This is how the assistant is 'trained' to give mission advice — it is injected into the system prompt as authoritative context (see api/chat.js and AI_TRAINING.md). Edit/add entries here (or via the admin dashboard, which writes to the gta6 node) to improve the advice. Pre-launch: these are placeholder, clearly-fan-made tips.",
+  "missions": [
+    {
+      "id": "msn-tutorial-escape",
+      "name": "Prologue: Getaway Driver",
+      "type": "story",
+      "difficulty": "easy",
+      "objective": "Escape the city after the opening heist without being busted.",
+      "tips": [
+        "Stick to side streets — the highway has the most police spawns.",
+        "Swap vehicles in the parking garage on 2nd to lose your wanted level faster.",
+        "Don't engage — outrun, don't outgun, in the early game."
+      ],
+      "rewards": "Unlocks the first safehouse and free-roam.",
+      "commonMistakes": "Players over-shoot the alley turn; brake before the dumpster, not after."
+    },
+    {
+      "id": "msn-marina-heist",
+      "name": "The Marina Job",
+      "type": "heist",
+      "difficulty": "medium",
+      "objective": "Break into the marina office, grab the cash, and reach the getaway boat.",
+      "tips": [
+        "Approach by water at night — the dock guard patrols the land side on a fixed loop.",
+        "Bring a silenced pistol; an alarm here doubles the response wave.",
+        "The getaway boat is fastest if you take the eastern channel, not the open bay."
+      ],
+      "rewards": "Large cash payout; unlocks the Auto Shop business.",
+      "commonMistakes": "Triggering the alarm before reaching the safe — clear the two cameras first."
+    },
+    {
+      "id": "msn-stunt-series",
+      "name": "Stunt Jump Challenge Series",
+      "type": "side",
+      "difficulty": "medium",
+      "objective": "Complete all marked stunt jumps for the completionist reward.",
+      "tips": [
+        "Use a fast motorcycle for the parking-ramp jump; cars under-shoot it.",
+        "Hit ramps at full speed and tilt back mid-air for distance.",
+        "Each jump is on the Stunt Jumps map layer — toggle it on to find them."
+      ],
+      "rewards": "Completion bonus and a unique vehicle.",
+      "commonMistakes": "Approaching ramps at an angle — line up straight for a clean launch."
+    }
+  ]
+}

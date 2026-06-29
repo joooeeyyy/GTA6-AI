@@ -1,0 +1,189 @@
+import { useEffect, useRef, useState } from 'react'
+
+const SUGGESTIONS = [
+  'Where do I find playing cards?',
+  'Where are the stunt jumps?',
+  'Where can I buy a business?',
+]
+
+const GREETING = {
+  role: 'assistant',
+  content:
+    "Hey! I'm your map guide. Ask me where to find collectibles, cars, or weapons — or the best route for a mission. I can draw the route on the map.",
+}
+
+export default function AssistantChat({ currentLocation, onDirective, onRequestSetLocation } = {}) {
+  const [open, setOpen] = useState(false)
+  const [messages, setMessages] = useState([GREETING])
+  const [input, setInput] = useState('')
+  const [loading, setLoading] = useState(false)
+  const endRef = useRef(null)
+  const inputRef = useRef(null)
+
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ behavior: 'smooth' })
+  }, [messages, open, loading])
+
+  useEffect(() => {
+    if (open) inputRef.current?.focus()
+  }, [open])
+
+  const send = async (text) => {
+    const q = (text ?? input).trim()
+    if (!q || loading) return
+
+    const next = [...messages, { role: 'user', content: q }]
+    setMessages(next)
+    setInput('')
+    setLoading(true)
+
+    try {
+      const res = await fetch('/api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          messages: next.map(({ role, content }) => ({ role, content })),
+          currentLocation: currentLocation || null,
+        }),
+      })
+      const data = await res.json()
+      // Apply any map directive (route line / focus / highlights).
+      if (onDirective && data.map) {
+        const hasAction =
+          (data.map.route && data.map.route.length) ||
+          data.map.focus ||
+          (data.map.highlight && data.map.highlight.length)
+        if (hasAction) onDirective(data.map)
+      }
+      setMessages((m) => [
+        ...m,
+        { role: 'assistant', content: data.answer || data.error || 'Something went wrong.' },
+      ])
+    } catch {
+      setMessages((m) => [
+        ...m,
+        { role: 'assistant', content: 'Network error — please try again.' },
+      ])
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  return (
+    <>
+      {/* Launcher */}
+      <button
+        onClick={() => setOpen((o) => !o)}
+        className="fixed bottom-4 right-4 z-[1100] inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-cyan-500 to-fuchsia-600 px-4 py-3 text-sm font-bold text-white shadow-xl ring-1 ring-white/20 hover:brightness-110"
+        aria-label="Open map guide chat"
+      >
+        <span aria-hidden="true">🤖</span>
+        <span>{open ? 'Close guide' : 'Ask the guide'}</span>
+      </button>
+
+      {/* Chat panel */}
+      {open && (
+        <div className="fixed bottom-20 right-4 z-[1100] flex h-[28rem] w-[22rem] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl bg-slate-900/95 text-slate-100 shadow-2xl ring-1 ring-white/10 backdrop-blur">
+          {/* Header */}
+          <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
+            <div className="text-sm font-black">
+              GTA 6 Map Guide
+              <span className="ml-1 text-[10px] font-semibold uppercase tracking-widest text-cyan-400">
+                AI
+              </span>
+            </div>
+            <div className="flex items-center gap-1">
+              <button
+                onClick={() => onRequestSetLocation && onRequestSetLocation()}
+                title={currentLocation ? 'Update your location on the map' : 'Set your location for directions'}
+                className={`rounded-md px-2 py-1 text-[11px] font-bold ${
+                  currentLocation
+                    ? 'text-sky-300 hover:bg-white/10'
+                    : 'text-slate-400 hover:bg-white/10 hover:text-white'
+                }`}
+              >
+                {currentLocation ? '📍 Location set' : '📍 Set location'}
+              </button>
+              <button
+                onClick={() => setOpen(false)}
+                className="rounded-md px-2 py-1 text-slate-400 hover:bg-white/10 hover:text-white"
+                aria-label="Close"
+              >
+                ✕
+              </button>
+            </div>
+          </div>
+
+          {/* Messages */}
+          <div className="flex-1 space-y-3 overflow-y-auto px-4 py-3 text-sm">
+            {messages.map((m, i) => (
+              <div
+                key={i}
+                className={m.role === 'user' ? 'flex justify-end' : 'flex justify-start'}
+              >
+                <div
+                  className={
+                    m.role === 'user'
+                      ? 'max-w-[85%] rounded-2xl rounded-br-sm bg-cyan-600 px-3 py-2 text-white'
+                      : 'max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-bl-sm bg-slate-800 px-3 py-2 text-slate-100'
+                  }
+                >
+                  {m.content}
+                </div>
+              </div>
+            ))}
+
+            {loading && (
+              <div className="flex justify-start">
+                <div className="rounded-2xl rounded-bl-sm bg-slate-800 px-3 py-2 text-slate-400">
+                  Thinking…
+                </div>
+              </div>
+            )}
+
+            {/* Suggestion chips (only before the first question) */}
+            {messages.length === 1 && !loading && (
+              <div className="flex flex-wrap gap-1.5 pt-1">
+                {SUGGESTIONS.map((s) => (
+                  <button
+                    key={s}
+                    onClick={() => send(s)}
+                    className="rounded-full border border-white/15 bg-slate-800/70 px-2.5 py-1 text-[11px] text-slate-300 hover:border-cyan-400 hover:text-white"
+                  >
+                    {s}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <div ref={endRef} />
+          </div>
+
+          {/* Input */}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              send()
+            }}
+            className="flex items-center gap-2 border-t border-white/10 p-2.5"
+          >
+            <input
+              ref={inputRef}
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              placeholder="Where do I find…?"
+              className="flex-1 rounded-lg border border-white/10 bg-slate-800 px-3 py-2 text-sm placeholder:text-slate-500 focus:border-cyan-400 focus:outline-none"
+            />
+            <button
+              type="submit"
+              disabled={loading || !input.trim()}
+              className="rounded-lg bg-cyan-500 px-3 py-2 text-sm font-bold text-white disabled:opacity-40"
+            >
+              Send
+            </button>
+          </form>
+        </div>
+      )}
+    </>
+  )
+}

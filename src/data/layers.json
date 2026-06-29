@@ -1,0 +1,40 @@
+{
+  "mapImage": "/map.svg",
+  "mapWidth": 6000,
+  "mapHeight": 6000,
+  "layers": [
+    {
+      "id": "collectibles",
+      "label": "Collectibles",
+      "color": "#22d3ee",
+      "items": [
+        { "id": "col-001", "name": "Playing Card #1", "x": 1500, "y": 1700, "note": "On the rooftop bar" },
+        { "id": "col-002", "name": "Playing Card #2", "x": 2600, "y": 1500, "note": "Inside the marina office" },
+        { "id": "col-003", "name": "Playing Card #3", "x": 3600, "y": 2200, "note": "Beneath the highway overpass" },
+        { "id": "col-004", "name": "Playing Card #4", "x": 4400, "y": 3100, "note": "Top of the lighthouse" },
+        { "id": "col-005", "name": "Playing Card #5", "x": 2200, "y": 3800, "note": "Back alley behind the diner" },
+        { "id": "col-006", "name": "Playing Card #6", "x": 3000, "y": 4400, "note": "On the pier railing" }
+      ]
+    },
+    {
+      "id": "stunt-jumps",
+      "label": "Stunt Jumps",
+      "color": "#f59e0b",
+      "items": [
+        { "id": "jmp-001", "name": "Stunt Jump #1", "x": 1900, "y": 2600, "note": "Off the parking ramp" },
+        { "id": "jmp-002", "name": "Stunt Jump #2", "x": 4000, "y": 1900, "note": "Construction site ramp" },
+        { "id": "jmp-003", "name": "Stunt Jump #3", "x": 3300, "y": 3500, "note": "Canal embankment" }
+      ]
+    },
+    {
+      "id": "businesses",
+      "label": "Businesses",
+      "color": "#a78bfa",
+      "items": [
+        { "id": "biz-001", "name": "Nightclub", "x": 2800, "y": 2400, "note": "Passive income hub" },
+        { "id": "biz-002", "name": "Auto Shop", "x": 3800, "y": 2800, "note": "Vehicle delivery missions" },
+        { "id": "biz-003", "name": "Arcade", "x": 2400, "y": 3000, "note": "Heist planning base" }
+      ]
+    }
+  ]
+}
