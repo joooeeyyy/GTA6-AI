@@ -7,6 +7,7 @@ contract) and [`AI_TRAINING.md`](./AI_TRAINING.md) (assistant tuning).
 
 ---
 
+
 ## 1. Firebase + MatrendBackEnd integration
 
 The app shares the **same Firebase project as MatrendAiMain** (`matrend-c45ab`)
