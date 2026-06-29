@@ -11,8 +11,9 @@ progress that saves on-device — a starter you can fill with real data on launc
 This repo has grown well past the base tracker — Firebase accounts + cloud-synced
 progress, an admin dashboard, AI location generation, and an AI guide that draws
 routes on the map. See **[FEATURES.md](./FEATURES.md)** for the full rundown, plus
-[BACKEND_GTA6_NODE.md](./BACKEND_GTA6_NODE.md) (backend contract) and
-[AI_TRAINING.md](./AI_TRAINING.md) (tuning the assistant).
+[BACKEND_GTA6_NODE.md](./BACKEND_GTA6_NODE.md) (backend contract),
+[AI_TRAINING.md](./AI_TRAINING.md) (tuning the assistant), and
+[AI_ROUTING.md](./AI_ROUTING.md) (how route lines work + updating from `/admin`).
 
 ## Run it
 
