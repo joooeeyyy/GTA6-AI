@@ -10,6 +10,8 @@ import {
 } from '../api/gta6.js'
 import { API } from '../config/api.js'
 import AuthBar from '../components/AuthBar.jsx'
+import { storage } from '../firebase.js'
+import { ref as storageRef, uploadBytes, getDownloadURL } from 'firebase/storage'
 import bundledMap from '../data/layers.json'
 import bundledMissions from '../data/missions.json'
 
@@ -43,6 +45,7 @@ export default function AdminDashboard() {
   const [missionsText, setMissionsText] = useState(() => JSON.stringify(bundledMissions, null, 2))
   const [selectedLayerId, setSelectedLayerId] = useState(() => bundledMap.layers[0]?.id || null)
   const [placingItemId, setPlacingItemId] = useState(null)
+  const [uploadingItemId, setUploadingItemId] = useState(null)
   const [status, setStatus] = useState('')
 
   // AI generation panel
@@ -145,13 +148,23 @@ export default function AdminDashboard() {
     const h = config.mapHeight
     config.layers.forEach((layer) => {
       layer.items.forEach((item) => {
-        const marker = L.circleMarker([h - item.y, item.x], {
-          radius: 8,
-          color: layer.color,
-          weight: 2,
-          fillColor: layer.color,
-          fillOpacity: item.id === placingItemId ? 0.2 : 0.85,
-        })
+        const placing = item.id === placingItemId
+        const marker = item.imageUrl
+          ? L.marker([h - item.y, item.x], {
+              icon: L.divIcon({
+                className: '',
+                html: `<div style="width:40px;height:40px;border-radius:9999px;border:3px solid ${layer.color};background-image:url('${item.imageUrl}');background-size:cover;background-position:center;box-shadow:0 1px 5px rgba(0,0,0,.6);opacity:${placing ? 0.4 : 1}"></div>`,
+                iconSize: [40, 40],
+                iconAnchor: [20, 20],
+              }),
+            })
+          : L.circleMarker([h - item.y, item.x], {
+              radius: 8,
+              color: layer.color,
+              weight: 2,
+              fillColor: layer.color,
+              fillOpacity: placing ? 0.2 : 0.85,
+            })
         marker.bindTooltip(`${item.name} (${layer.label})`, { direction: 'top' })
         marker.addTo(group)
       })
@@ -225,6 +238,7 @@ export default function AdminDashboard() {
       id: newId('itm'),
       name: 'New marker',
       note: '',
+      imageUrl: '',
       x: Math.round(config.mapWidth / 2),
       y: Math.round(config.mapHeight / 2),
     }
@@ -255,6 +269,26 @@ export default function AdminDashboard() {
         l.id === layerId ? { ...l, items: l.items.filter((i) => i.id !== itemId) } : l,
       ),
     }))
+
+  // Upload a marker image to Firebase Storage and store its download URL on the
+  // item. Admins can also just paste a URL — this is the no-hosting-needed path.
+  const handleImageUpload = async (layerId, itemId, file) => {
+    if (!file) return
+    setUploadingItemId(itemId)
+    setStatus('Uploading image…')
+    try {
+      const safe = file.name.replace(/[^\w.\-]+/g, '_')
+      const r = storageRef(storage, `gta6/markers/${Date.now()}-${safe}`)
+      await uploadBytes(r, file)
+      const url = await getDownloadURL(r)
+      updateItem(layerId, itemId, { imageUrl: url })
+      setStatus('Image uploaded. Remember to Save map.')
+    } catch (err) {
+      setStatus(`Image upload failed (${err.code || err.message}). You can paste an image URL instead.`)
+    } finally {
+      setUploadingItemId(null)
+    }
+  }
 
   // ---- AI generation ----
   const generate = async () => {
@@ -490,6 +524,48 @@ export default function AdminDashboard() {
                       placeholder="Note / hint"
                       className={`${inputCls} mt-1 text-[11px]`}
                     />
+
+                    {/* Picture: paste a URL or upload a file (Firebase Storage) */}
+                    <div className="mt-1 flex gap-1.5">
+                      <input
+                        value={item.imageUrl || ''}
+                        onChange={(e) => updateItem(selectedLayer.id, item.id, { imageUrl: e.target.value })}
+                        placeholder="Image URL (or upload →)"
+                        className={`${inputCls} text-[11px]`}
+                      />
+                      <label
+                        title="Upload image"
+                        className="flex shrink-0 cursor-pointer items-center rounded border border-white/10 px-2 py-1.5 text-xs text-slate-300 hover:bg-slate-700"
+                      >
+                        {uploadingItemId === item.id ? '…' : '📤'}
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={(e) => {
+                            handleImageUpload(selectedLayer.id, item.id, e.target.files?.[0])
+                            e.target.value = ''
+                          }}
+                        />
+                      </label>
+                      {item.imageUrl && (
+                        <button
+                          onClick={() => updateItem(selectedLayer.id, item.id, { imageUrl: '' })}
+                          title="Remove image"
+                          className="shrink-0 rounded border border-rose-500/30 px-2 text-xs text-rose-300 hover:bg-rose-500/10"
+                        >
+                          ✕
+                        </button>
+                      )}
+                    </div>
+                    {item.imageUrl && (
+                      <img
+                        src={item.imageUrl}
+                        alt=""
+                        className="mt-1 h-16 w-full rounded object-cover ring-1 ring-white/10"
+                      />
+                    )}
+
                     <p className="mt-1 text-[10px] text-slate-500">
                       x {item.x}, y {item.y}
                     </p>

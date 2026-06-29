@@ -27,6 +27,45 @@ function loadLoc() {
   }
 }
 
+// A circular photo "pin" for markers that have an image. Found = full opacity +
+// a green check badge; not-found is dimmed. Markers without an image keep the
+// plain colored-dot style.
+function photoPinHtml(url, color, isFound) {
+  return `
+    <div style="position:relative;width:44px;height:44px">
+      <div style="width:44px;height:44px;border-radius:9999px;border:3px solid ${color};
+                  background-image:url('${url}');background-size:cover;background-position:center;
+                  box-shadow:0 1px 6px rgba(0,0,0,.6);opacity:${isFound ? 1 : 0.6}"></div>
+      ${
+        isFound
+          ? `<div style="position:absolute;right:-2px;bottom:-2px;width:18px;height:18px;border-radius:9999px;background:#22c55e;color:#fff;font:700 11px/18px system-ui;text-align:center;box-shadow:0 1px 3px rgba(0,0,0,.5)">✓</div>`
+          : ''
+      }
+    </div>`
+}
+
+// Click popup for a marker: full image (if any) + name + layer + note + a button
+// to toggle the found state. Returns a DOM node so we can wire the button click.
+function buildItemPopup(item, layer, isFound, onToggle) {
+  const el = document.createElement('div')
+  el.style.minWidth = '180px'
+  el.innerHTML = `
+    ${
+      item.imageUrl
+        ? `<img src="${item.imageUrl}" alt="" style="width:100%;max-width:240px;border-radius:8px;display:block;margin-bottom:6px;object-fit:cover" />`
+        : ''
+    }
+    <div style="font-weight:800;font-size:14px;color:#0f172a">${item.name || ''}</div>
+    <div style="font-size:11px;font-weight:600;color:${layer.color};text-transform:uppercase;letter-spacing:.04em;margin-top:1px">${layer.label}</div>
+    ${item.note ? `<div style="font-size:12px;color:#475569;margin-top:4px">${item.note}</div>` : ''}
+    <button type="button" style="margin-top:8px;width:100%;border:none;border-radius:8px;padding:6px 10px;font-weight:700;font-size:12px;cursor:pointer;color:#fff;background:${isFound ? '#64748b' : '#0ea5e9'}">
+      ${isFound ? '✓ Found — tap to undo' : 'Mark as found'}
+    </button>`
+  const btn = el.querySelector('button')
+  if (btn) btn.addEventListener('click', onToggle)
+  return el
+}
+
 export default function App() {
   const mapEl = useRef(null)
   const mapRef = useRef(null)
@@ -195,36 +234,56 @@ export default function App() {
     const h = config.mapHeight
     const q = query.trim().toLowerCase()
 
+    const toggleFound = (item, layer) =>
+      setFound((prev) => {
+        const next = { ...prev }
+        if (next[item.id]) {
+          delete next[item.id]
+        } else {
+          next[item.id] = true
+          track('gta6_item_found', { itemId: item.id, layer: layer.id })
+        }
+        return next
+      })
+
     config.layers.forEach((layer) => {
       if (!visible[layer.id]) return
       layer.items.forEach((item) => {
         if (q && !item.name.toLowerCase().includes(q)) return
         const isFound = !!found[item.id]
-        const marker = L.circleMarker([h - item.y, item.x], {
-          radius: 8,
-          color: layer.color,
-          weight: 2,
-          fillColor: layer.color,
-          fillOpacity: isFound ? 0.95 : 0.15,
-        })
+
+        // Photo markers render as a circular thumbnail; the rest stay colored dots.
+        const marker = item.imageUrl
+          ? L.marker([h - item.y, item.x], {
+              icon: L.divIcon({
+                className: '',
+                html: photoPinHtml(item.imageUrl, layer.color, isFound),
+                iconSize: [44, 44],
+                iconAnchor: [22, 22],
+                popupAnchor: [0, -24],
+              }),
+            })
+          : L.circleMarker([h - item.y, item.x], {
+              radius: 8,
+              color: layer.color,
+              weight: 2,
+              fillColor: layer.color,
+              fillOpacity: isFound ? 0.95 : 0.15,
+            })
+
         marker.bindTooltip(
-          `<strong>${item.name}</strong>${item.note ? `<br/>${item.note}` : ''}<br/><em>${
-            isFound ? '✓ Found — click to undo' : 'Click to mark found'
-          }</em>`,
+          `<strong>${item.name}</strong>${item.note ? `<br/>${item.note}` : ''}`,
           { direction: 'top', offset: [0, -6] },
         )
+        // Click opens a popup (image + details + a found toggle). In "set
+        // location" mode a marker click instead drops the player there.
+        marker.bindPopup(buildItemPopup(item, layer, isFound, () => toggleFound(item, layer)))
         marker.on('click', () => {
-          if (settingLocRef.current) return // setting location — don't toggle
-          setFound((prev) => {
-            const next = { ...prev }
-            if (next[item.id]) {
-              delete next[item.id]
-            } else {
-              next[item.id] = true
-              track('gta6_item_found', { itemId: item.id, layer: layer.id })
-            }
-            return next
-          })
+          if (settingLocRef.current) {
+            marker.closePopup()
+            setYouLoc({ x: item.x, y: item.y })
+            setSettingLoc(false)
+          }
         })
         marker.addTo(group)
       })

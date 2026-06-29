@@ -14,6 +14,14 @@
 //   GET  /api/v1/gta6/progress/{userId}    → { found: { [itemId]: true }, updatedAt }
 //   PUT  /api/v1/gta6/progress/{userId}    → body { found } → { ok: true }
 //
+// Community "Clips" feed — players share GTA 6 gameplay videos and comment:
+//   GET    /api/v1/gta6/videos                       → { videos: [...], count, lastVideoId }
+//   POST   /api/v1/gta6/videos                       → body { videoUrl, ... } → created video
+//   GET    /api/v1/gta6/videos/{id}                  → a single clip
+//   POST   /api/v1/gta6/videos/{id}/like|unlike|view → { ok: true }
+//   GET    /api/v1/gta6/videos/{id}/comments         → { comments: [...], count }
+//   POST   /api/v1/gta6/videos/{id}/comments         → body { text, ... } → created comment
+//
 // userId is the email prefix (MatrendAiMain convention).
 //
 // Local serverless functions (NOT proxied to the backend; served by Vercel):
@@ -24,6 +32,12 @@ export const API = {
     map: '/api/v1/gta6/map',
     missions: '/api/v1/gta6/missions',
     progress: (userId) => `/api/v1/gta6/progress/${encodeURIComponent(userId)}`,
+    videos: '/api/v1/gta6/videos',
+    video: (id) => `/api/v1/gta6/videos/${encodeURIComponent(id)}`,
+    videoLike: (id) => `/api/v1/gta6/videos/${encodeURIComponent(id)}/like`,
+    videoUnlike: (id) => `/api/v1/gta6/videos/${encodeURIComponent(id)}/unlike`,
+    videoView: (id) => `/api/v1/gta6/videos/${encodeURIComponent(id)}/view`,
+    videoComments: (id) => `/api/v1/gta6/videos/${encodeURIComponent(id)}/comments`,
   },
   ai: {
     chat: '/api/chat',
