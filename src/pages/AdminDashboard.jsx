@@ -25,9 +25,12 @@ const PRESET_LAYERS = [
 let idSeq = 0
 const newId = (prefix) => `${prefix}-${Date.now().toString(36)}-${idSeq++}`
 
+// TEMP: set back to true to require an admin sign-in before showing the dashboard.
+const REQUIRE_ADMIN = false
+
 export default function AdminDashboard() {
   const { user, loading } = useAuth()
-  const admin = isAdmin(user)
+  const admin = REQUIRE_ADMIN ? isAdmin(user) : true
 
   const [config, setConfig] = useState(null)
   const [missionsDoc, setMissionsDoc] = useState(null)
@@ -139,10 +142,10 @@ export default function AdminDashboard() {
     })
   }, [config, placingItemId])
 
-  if (loading) {
+  if (REQUIRE_ADMIN && loading) {
     return <Centered>Checking sign-in…</Centered>
   }
-  if (!user || !admin) {
+  if (REQUIRE_ADMIN && (!user || !admin)) {
     return (
       <Centered>
         <div className="w-80 rounded-2xl bg-slate-900 p-5 text-center ring-1 ring-white/10">
