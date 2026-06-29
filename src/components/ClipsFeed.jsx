@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { ref, uploadBytesResumable, getDownloadURL } from 'firebase/storage'
 import { useAuth } from '../contexts/AuthContext.jsx'
-import { track } from '../firebase.js'
+import { storage, track } from '../firebase.js'
 import {
   fetchClips,
   shareClip,
@@ -386,32 +387,67 @@ function Comments({ videoId, userId, profileUrl }) {
 // ---------------------------------------------------------------------------
 function ShareModal({ userId, profileUrl, onClose, onShared }) {
   const [videoUrl, setVideoUrl] = useState('')
+  const [file, setFile] = useState(null)
   const [title, setTitle] = useState('')
   const [caption, setCaption] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [uploadProgress, setUploadProgress] = useState(0)
 
   const submit = async (e) => {
     e.preventDefault()
     if (busy) return
-    const url = videoUrl.trim()
-    if (!url) {
-      setError('Paste a video link (YouTube, Streamable, or a direct .mp4 URL).')
+
+    let url = videoUrl.trim()
+    if (!url && !file) {
+      setError('Please provide a video link or upload a file.')
       return
     }
+
     setError('')
     setBusy(true)
-    const clip = await shareClip({
-      videoUrl: url,
-      title: title.trim(),
-      caption: caption.trim(),
-      userId: userId || 'anonymous',
-      username: userId || 'anonymous',
-      userProfileImageUrl: profileUrl,
-    })
-    setBusy(false)
-    if (clip) onShared(clip)
-    else setError('Could not share your clip. Please try again.')
+
+    try {
+      if (file) {
+        const name = `${Date.now()}_${file.name.replace(/[^a-zA-Z0-9.]/g, '_')}`
+        const storageRef = ref(storage, `gta6/clips/${userId || 'anonymous'}/${name}`)
+        const uploadTask = uploadBytesResumable(storageRef, file)
+
+        await new Promise((resolve, reject) => {
+          uploadTask.on(
+            'state_changed',
+            (snapshot) => {
+              const progress = (snapshot.bytesTransferred / snapshot.totalBytes) * 100
+              setUploadProgress(progress)
+            },
+            (err) => reject(err),
+            () => resolve(),
+          )
+        })
+        url = await getDownloadURL(uploadTask.snapshot.ref)
+      }
+
+      const clip = await shareClip({
+        videoUrl: url,
+        title: title.trim(),
+        caption: caption.trim(),
+        userId: userId || 'anonymous',
+        username: userId || 'anonymous',
+        userProfileImageUrl: profileUrl,
+      })
+      
+      if (clip) {
+        onShared(clip)
+      } else {
+        setError('Could not share your clip. Please try again.')
+      }
+    } catch (err) {
+      console.error('[gta6] upload/share failed:', err)
+      setError('Failed to share: ' + err.message)
+    } finally {
+      setBusy(false)
+      setUploadProgress(0)
+    }
   }
 
   return (
@@ -423,24 +459,56 @@ function ShareModal({ userId, profileUrl, onClose, onShared }) {
       >
         <h2 className="text-lg font-black">Share a GTA 6 clip</h2>
         <p className="mt-0.5 text-xs text-slate-400">
-          Paste a YouTube, Streamable, or direct video link.
+          Upload a file or paste a YouTube/Streamable link.
         </p>
 
-        <label className="mt-4 block text-xs font-bold text-slate-300">Video link *</label>
-        <input
-          value={videoUrl}
-          onChange={(e) => setVideoUrl(e.target.value)}
-          placeholder="https://youtu.be/…"
-          className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm placeholder:text-slate-500 focus:border-cyan-400 focus:outline-none"
-        />
+        <div className="mt-4 space-y-3">
+          {!file && (
+            <div>
+              <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500">Video Link</label>
+              <input
+                value={videoUrl}
+                onChange={(e) => setVideoUrl(e.target.value)}
+                placeholder="https://youtu.be/…"
+                disabled={busy}
+                className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm placeholder:text-slate-500 focus:border-cyan-400 focus:outline-none disabled:opacity-50"
+              />
+            </div>
+          )}
 
-        <label className="mt-3 block text-xs font-bold text-slate-300">Title</label>
+          {!videoUrl && !file && (
+            <div className="flex items-center gap-3">
+              <div className="h-px flex-1 bg-slate-800" />
+              <span className="text-[10px] font-bold text-slate-600">OR</span>
+              <div className="h-px flex-1 bg-slate-800" />
+            </div>
+          )}
+
+          {!videoUrl && (
+            <div>
+              <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500">Upload Video</label>
+              <input
+                type="file"
+                accept="video/*"
+                onChange={(e) => setFile(e.target.files?.[0] || null)}
+                disabled={busy}
+                className="mt-1 w-full text-xs text-slate-400 file:mr-3 file:rounded-md file:border-0 file:bg-slate-800 file:px-3 file:py-1.5 file:text-xs file:font-bold file:text-slate-300 hover:file:bg-slate-700 cursor-pointer disabled:opacity-50"
+              />
+              {file && (
+                <p className="mt-1 text-[10px] text-cyan-400 font-medium truncate">Selected: {file.name}</p>
+              )}
+            </div>
+          )}
+        </div>
+
+        <label className="mt-4 block text-xs font-bold text-slate-300">Title</label>
         <input
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           placeholder="Insane heist getaway"
           maxLength={120}
-          className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm placeholder:text-slate-500 focus:border-cyan-400 focus:outline-none"
+          disabled={busy}
+          className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm placeholder:text-slate-500 focus:border-cyan-400 focus:outline-none disabled:opacity-50"
         />
 
         <label className="mt-3 block text-xs font-bold text-slate-300">Caption</label>
@@ -450,7 +518,8 @@ function ShareModal({ userId, profileUrl, onClose, onShared }) {
           placeholder="What happens in this clip?"
           rows={3}
           maxLength={500}
-          className="mt-1 w-full resize-none rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm placeholder:text-slate-500 focus:border-cyan-400 focus:outline-none"
+          disabled={busy}
+          className="mt-1 w-full resize-none rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm placeholder:text-slate-500 focus:border-cyan-400 focus:outline-none disabled:opacity-50"
         />
 
         {!userId && (
@@ -458,13 +527,29 @@ function ShareModal({ userId, profileUrl, onClose, onShared }) {
             You're not signed in — this clip will be posted as “anonymous”.
           </p>
         )}
+        
         {error && <p className="mt-2 text-xs font-semibold text-rose-400">{error}</p>}
+
+        {busy && uploadProgress > 0 && (
+          <div className="mt-3">
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
+              <div
+                className="h-full bg-gradient-to-r from-cyan-500 to-fuchsia-500 transition-all duration-300"
+                style={{ width: `${uploadProgress}%` }}
+              />
+            </div>
+            <p className="mt-1 text-center text-[10px] font-bold text-cyan-400">
+              Uploading... {Math.round(uploadProgress)}%
+            </p>
+          </div>
+        )}
 
         <div className="mt-4 flex gap-2">
           <button
             type="button"
             onClick={onClose}
-            className="flex-1 rounded-lg border border-slate-700 px-3 py-2 text-sm font-bold text-slate-300 hover:bg-slate-800"
+            disabled={busy}
+            className="flex-1 rounded-lg border border-slate-700 px-3 py-2 text-sm font-bold text-slate-300 hover:bg-slate-800 disabled:opacity-50"
           >
             Cancel
           </button>
@@ -473,7 +558,7 @@ function ShareModal({ userId, profileUrl, onClose, onShared }) {
             disabled={busy}
             className="flex-1 rounded-lg bg-gradient-to-r from-cyan-500 to-fuchsia-500 px-3 py-2 text-sm font-bold text-white shadow hover:opacity-90 disabled:opacity-50"
           >
-            {busy ? 'Sharing…' : 'Share clip'}
+            {busy ? (uploadProgress > 0 ? 'Uploading…' : 'Sharing…') : 'Share clip'}
           </button>
         </div>
       </form>
