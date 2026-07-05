@@ -398,9 +398,9 @@ export default function AdminDashboard() {
   }
 
   return (
-    <div className="flex h-full w-full flex-col bg-slate-950 text-slate-100 md:flex-row">
+    <div className="flex h-full w-full flex-col-reverse overflow-hidden bg-slate-950 text-slate-100 md:flex-row">
       {/* Editor panel */}
-      <div className="flex w-full flex-col overflow-y-auto border-r border-white/10 md:w-[420px]">
+      <div className="flex w-full flex-1 min-h-0 flex-col overflow-y-auto border-r border-white/10 md:w-[420px] md:flex-none">
         <header className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-white/10 bg-slate-950/95 px-4 py-3 backdrop-blur">
           <div>
             <h1 className="text-base font-black">gta6 Admin</h1>
@@ -671,7 +671,7 @@ export default function AdminDashboard() {
       </div>
 
       {/* Map */}
-      <div className="relative flex-1">
+      <div className="relative flex-1 min-h-0">
         <div ref={mapEl} className="absolute inset-0" />
         {placingItemId && (
           <div className="pointer-events-none absolute left-1/2 top-3 z-[1000] -translate-x-1/2 rounded-full bg-cyan-500 px-4 py-1.5 text-xs font-bold text-slate-950 shadow-lg">
