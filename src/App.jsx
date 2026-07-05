@@ -234,27 +234,37 @@ export default function App() {
       overlayRef.current = null
     }
     let cancelled = false
+    let isDeep = false
     const pad = L.point(40, 40)
     map._gta6Center = bounds.getCenter() // map middle, used to recenter on zoom
 
-    // Fit the WHOLE map with margin (loads zoomed out). deep=true for the inline
-    // SVG (no image-size cap → crisp deep zoom); shallower for the <img> fallback.
-    const fit = (deep) => {
+    // Fit the WHOLE map with margin (loads zoomed out) against the CURRENT
+    // container size. isDeep=true for the inline SVG (no image-size cap → crisp
+    // deep zoom); shallower for the <img> fallback.
+    const fit = () => {
       if (!map.getContainer()) return
       map.invalidateSize()
       map.setMinZoom(-8)
       const z = map.getBoundsZoom(bounds, false, pad)
       map.setMinZoom(z)
-      map.setMaxZoom(z + (deep ? 12 : 6))
+      map.setMaxZoom(z + (isDeep ? 12 : 6))
       map.fitBounds(bounds, { animate: false, padding: [40, 40] })
+    }
+    map._gta6Refit = fit
+    // Fit now, next frame, and after a delay — the last catches mobile browsers
+    // whose viewport height settles late (otherwise the map fits to a wrong size
+    // and sits partly off-screen).
+    const runFits = () => {
+      fit()
+      requestAnimationFrame(fit)
+      setTimeout(fit, 350)
     }
 
     const useImage = () => {
       const ov = L.imageOverlay(mapImage, bounds).addTo(map)
       overlayRef.current = ov
-      fit(false)
-      requestAnimationFrame(() => fit(false))
-      ov.once('load', () => fit(false))
+      runFits()
+      ov.once('load', fit)
     }
 
     // Render the SVG INLINE (vector) so it stays crisp at any zoom with no
@@ -267,10 +277,10 @@ export default function App() {
           if (cancelled) return
           const el = new DOMParser().parseFromString(txt, 'image/svg+xml').documentElement
           if (!el || el.nodeName.toLowerCase() !== 'svg') return useImage()
+          isDeep = true
           const ov = L.svgOverlay(el, bounds, { interactive: false }).addTo(map)
           overlayRef.current = ov
-          fit(true)
-          requestAnimationFrame(() => fit(true))
+          runFits()
         })
         .catch(() => {
           if (!cancelled) useImage()
@@ -283,6 +293,18 @@ export default function App() {
       cancelled = true
     }
   }, [config?.mapImage, config?.mapWidth, config?.mapHeight])
+
+  // Re-fit the whole map when the viewport changes (mobile rotate / URL-bar
+  // show-hide), so it never ends up sized wrong / off-screen.
+  useEffect(() => {
+    const onResize = () => mapRef.current?._gta6Refit?.()
+    window.addEventListener('resize', onResize)
+    window.addEventListener('orientationchange', onResize)
+    return () => {
+      window.removeEventListener('resize', onResize)
+      window.removeEventListener('orientationchange', onResize)
+    }
+  }, [])
 
   // ---- Markers ----
   useEffect(() => {
