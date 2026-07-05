@@ -229,26 +229,59 @@ export default function App() {
       [0, 0],
       [h, w],
     ])
-    if (overlayRef.current) overlayRef.current.remove()
-    const overlay = L.imageOverlay(mapImage, bounds).addTo(map)
-    overlayRef.current = overlay
-
+    if (overlayRef.current) {
+      overlayRef.current.remove()
+      overlayRef.current = null
+    }
+    let cancelled = false
     const pad = L.point(40, 40)
     map._gta6Center = bounds.getCenter() // map middle, used to recenter on zoom
-    const fit = () => {
+
+    // Fit the WHOLE map with margin (loads zoomed out). deep=true for the inline
+    // SVG (no image-size cap → crisp deep zoom); shallower for the <img> fallback.
+    const fit = (deep) => {
       if (!map.getContainer()) return
       map.invalidateSize()
       map.setMinZoom(-8)
-      // Fit the WHOLE map with margin so it loads zoomed out, not zoomed in.
       const z = map.getBoundsZoom(bounds, false, pad)
       map.setMinZoom(z)
-      map.setMaxZoom(z + 6)
+      map.setMaxZoom(z + (deep ? 12 : 6))
       map.fitBounds(bounds, { animate: false, padding: [40, 40] })
     }
-    fit()
-    const raf = requestAnimationFrame(fit)
-    overlay.once('load', fit)
-    return () => cancelAnimationFrame(raf)
+
+    const useImage = () => {
+      const ov = L.imageOverlay(mapImage, bounds).addTo(map)
+      overlayRef.current = ov
+      fit(false)
+      requestAnimationFrame(() => fit(false))
+      ov.once('load', () => fit(false))
+    }
+
+    // Render the SVG INLINE (vector) so it stays crisp at any zoom with no
+    // browser image-size cap. Same-origin now, so the fetch works; fall back
+    // to <img> on any failure.
+    if (/\.svg(\?|$)/i.test(mapImage)) {
+      fetch(mapImage)
+        .then((r) => r.text())
+        .then((txt) => {
+          if (cancelled) return
+          const el = new DOMParser().parseFromString(txt, 'image/svg+xml').documentElement
+          if (!el || el.nodeName.toLowerCase() !== 'svg') return useImage()
+          const ov = L.svgOverlay(el, bounds, { interactive: false }).addTo(map)
+          overlayRef.current = ov
+          fit(true)
+          requestAnimationFrame(() => fit(true))
+        })
+        .catch(() => {
+          if (!cancelled) useImage()
+        })
+    } else {
+      useImage()
+    }
+
+    return () => {
+      cancelled = true
+    }
   }, [config?.mapImage, config?.mapWidth, config?.mapHeight])
 
   // ---- Markers ----
