@@ -213,9 +213,11 @@ export default function App() {
       map.invalidateSize()
       map.setMinZoom(-8)
       const z = map.getBoundsZoom(bounds)
-      // Comfortable range: a little zoom-out for context, plenty of zoom-in.
+      // Zoom-out for context; cap zoom-in at native (zoom 0, where the image is
+      // 1:1) so it never upscales into a blur. A hair over native (0.5) is fine
+      // on high-DPI screens.
       map.setMinZoom(z - 1)
-      map.setMaxZoom(z + 6)
+      map.setMaxZoom(0.5)
       map.fitBounds(bounds, { animate: false })
       // Loose bounds so pinch/scroll zoom is never clamped/bounced.
       map.setMaxBounds(bounds.pad(1))
