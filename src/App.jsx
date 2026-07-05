@@ -5,14 +5,13 @@ import { useAuth } from './contexts/AuthContext.jsx'
 import { track } from './firebase.js'
 import AssistantChat from './components/AssistantChat.jsx'
 import AuthBar from './components/AuthBar.jsx'
-import DetailMap from './components/DetailMap.jsx'
 
 const STORAGE_KEY = 'gta6map.found.v1'
 const LOC_KEY = 'gta6map.loc.v1'
 
-// High-resolution tile pyramid (the full 8192 detail), used by the zoomed-in
-// detail view. Served statically from the deploy.
+// High-res tile pyramid (full 8192 detail) served statically from the deploy.
 const TILES = { url: '/tiles/gtav/{z}/{x}/{y}.jpg', tileSize: 256, maxNativeZoom: 5 }
+const NZ = TILES.maxNativeZoom // native zoom (1 CRS unit == 1 image pixel)
 
 function loadFound() {
   try {
@@ -75,25 +74,24 @@ export default function App() {
 
   const { userId } = useAuth()
 
-  // config starts null and is loaded ONCE — this avoids a bundled-config first
-  // render that would fit the map twice and shift it. The map itself is never
-  // touched by the widgets below.
   const [config, setConfig] = useState(null)
   const [found, setFound] = useState(loadFound)
   const [visible, setVisible] = useState({})
   const [query, setQuery] = useState('')
-  // Drawer starts open on desktop, closed on mobile so it doesn't block the map.
   const [panelOpen, setPanelOpen] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 768 : false,
   )
   const [youLoc, setYouLoc] = useState(loadLoc)
   const [settingLoc, setSettingLoc] = useState(false)
   const [directive, setDirective] = useState(null)
-  const [detail, setDetail] = useState(null) // { fx, fy } focus when zoomed in
 
   useEffect(() => {
     settingLocRef.current = settingLoc
   }, [settingLoc])
+
+  // Stored coords (x/y) are image pixels from the top-left; map them onto the
+  // tiled CRS via unproject at the native zoom (and back with project).
+  const at = (x, y) => mapRef.current.unproject([x, y], NZ)
 
   const resolveItem = (idOrName) => {
     if (!idOrName || !config) return null
@@ -107,7 +105,6 @@ export default function App() {
     return null
   }
 
-  // Load shared map data once.
   useEffect(() => {
     let cancelled = false
     loadMapData().then((data) => {
@@ -118,7 +115,6 @@ export default function App() {
     }
   }, [])
 
-  // Default any layers to visible when config arrives.
   useEffect(() => {
     if (!config) return
     setVisible((prev) => {
@@ -168,18 +164,17 @@ export default function App() {
     return () => clearTimeout(t)
   }, [found, userId])
 
-  // ---- Map init (unchanged working setup) ----
+  // ---- Map init + tiled base layer (smooth, crisp, continuous zoom) ----
   useEffect(() => {
     if (mapRef.current || !mapEl.current) return
     const map = L.map(mapEl.current, {
       crs: L.CRS.Simple,
       zoomSnap: 0,
       attributionControl: false,
-      zoomControl: false, // added below, positioned clear of the toolbar
+      zoomControl: false,
       touchZoom: true,
       scrollWheelZoom: true,
       doubleClickZoom: true,
-      bounceAtZoomLimits: false,
     })
     L.control.zoom({ position: 'bottomleft' }).addTo(map)
     markerLayerRef.current = L.layerGroup().addTo(map)
@@ -188,74 +183,49 @@ export default function App() {
 
     map.on('click', (e) => {
       if (!settingLocRef.current) return
-      const h = map._gta6Height || 6000
-      setYouLoc({ x: Math.round(e.latlng.lng), y: Math.round(h - e.latlng.lat) })
+      const p = map.project(e.latlng, NZ)
+      setYouLoc({ x: Math.round(p.x), y: Math.round(p.y) })
       setSettingLoc(false)
     })
 
-    // Zooming in past the overview level opens the high-detail (tiled) view,
-    // focused on wherever the user was looking. The overview snaps back to fit
-    // behind it, so returning shows the whole map again.
-    map.on('zoomend', () => {
-      const fit = map._fitZoom
-      if (fit == null || map.getZoom() < fit + 0.5) return
-      const c = map.getCenter()
-      const w = map._gta6W || 1
-      const h = map._gta6H || 1
-      const fx = Math.min(Math.max(c.lng / w, 0), 1)
-      const fy = Math.min(Math.max((h - c.lat) / h, 0), 1)
-      map.setView(c, fit, { animate: false })
-      setDetail({ fx, fy })
-    })
+    const dim = TILES.tileSize * 2 ** NZ
+    const bounds = L.latLngBounds(map.unproject([0, 0], NZ), map.unproject([dim, dim], NZ))
+    const layer = L.tileLayer(TILES.url, {
+      tileSize: TILES.tileSize,
+      maxNativeZoom: NZ,
+      maxZoom: NZ + 2,
+      bounds,
+      noWrap: true,
+    }).addTo(map)
+    overlayRef.current = layer
+
+    const fit = () => {
+      if (!map.getContainer()) return
+      map.invalidateSize()
+      const z = map.getBoundsZoom(bounds)
+      map.setMinZoom(z)
+      map.setMaxZoom(NZ + 2)
+      map.fitBounds(bounds, { animate: false })
+      map.setMaxBounds(bounds.pad(0.5))
+    }
+    fit()
+    const raf = requestAnimationFrame(fit)
+    layer.once('load', fit)
 
     return () => {
+      cancelAnimationFrame(raf)
       map.remove()
       mapRef.current = null
       overlayRef.current = null
     }
   }, [])
 
-  // ---- Base image + fit (unchanged working setup; runs once when config loads) ----
-  useEffect(() => {
-    const map = mapRef.current
-    if (!map || !config) return
-    const { mapWidth: w, mapHeight: h, mapImage } = config
-    map._gta6Height = h
-    const bounds = L.latLngBounds([
-      [0, 0],
-      [h, w],
-    ])
-    if (overlayRef.current) overlayRef.current.remove()
-    const overlay = L.imageOverlay(mapImage, bounds).addTo(map)
-    overlayRef.current = overlay
-
-    const fit = () => {
-      if (!map.getContainer()) return
-      map.invalidateSize()
-      map.setMinZoom(-8)
-      const z = map.getBoundsZoom(bounds)
-      // Overview shows the whole map; a small zoom-in (to z+1) triggers the
-      // high-detail tiled view instead of upscaling this flat image.
-      map._gta6W = w
-      map._gta6H = h
-      map._fitZoom = z
-      map.setMinZoom(z - 1)
-      map.setMaxZoom(z + 1)
-      map.fitBounds(bounds, { animate: false })
-      map.setMaxBounds(bounds.pad(1))
-    }
-    fit()
-    const raf = requestAnimationFrame(fit)
-    overlay.once('load', fit)
-    return () => cancelAnimationFrame(raf)
-  }, [config?.mapImage, config?.mapWidth, config?.mapHeight])
-
   // ---- Markers ----
   useEffect(() => {
     const group = markerLayerRef.current
-    if (!group || !config) return
+    const map = mapRef.current
+    if (!group || !map || !config) return
     group.clearLayers()
-    const h = config.mapHeight
     const q = query.trim().toLowerCase()
 
     const toggleFound = (item, layer) =>
@@ -275,7 +245,7 @@ export default function App() {
         if (q && !item.name.toLowerCase().includes(q)) return
         const isFound = !!found[item.id]
         const marker = item.imageUrl
-          ? L.marker([h - item.y, item.x], {
+          ? L.marker(at(item.x, item.y), {
               icon: L.divIcon({
                 className: '',
                 html: photoPinHtml(item.imageUrl, layer.color, isFound),
@@ -284,7 +254,7 @@ export default function App() {
                 popupAnchor: [0, -24],
               }),
             })
-          : L.circleMarker([h - item.y, item.x], {
+          : L.circleMarker(at(item.x, item.y), {
               radius: 8,
               color: layer.color,
               weight: 2,
@@ -308,15 +278,15 @@ export default function App() {
     })
   }, [config, visible, found, query])
 
-  // ---- Guide overlay (you-are-here + route + highlights) ----
+  // ---- Guide overlay ----
   useEffect(() => {
     const group = guideLayerRef.current
-    if (!group || !config) return
+    const map = mapRef.current
+    if (!group || !map || !config) return
     group.clearLayers()
-    const h = config.mapHeight
 
     if (youLoc) {
-      L.circleMarker([h - youLoc.y, youLoc.x], {
+      L.circleMarker(at(youLoc.x, youLoc.y), {
         radius: 7,
         color: '#0ea5e9',
         weight: 3,
@@ -330,13 +300,13 @@ export default function App() {
     if (directive) {
       const stops = (directive.route || []).map(resolveItem).filter(Boolean)
       const latlngs = []
-      if (youLoc) latlngs.push([h - youLoc.y, youLoc.x])
-      stops.forEach(({ item }) => latlngs.push([h - item.y, item.x]))
+      if (youLoc) latlngs.push(at(youLoc.x, youLoc.y))
+      stops.forEach(({ item }) => latlngs.push(at(item.x, item.y)))
       if (latlngs.length >= 2) {
         L.polyline(latlngs, { color: '#f0abfc', weight: 4, opacity: 0.95, dashArray: '10 8' }).addTo(group)
       }
       stops.forEach(({ item }, idx) => {
-        L.marker([h - item.y, item.x], {
+        L.marker(at(item.x, item.y), {
           interactive: false,
           icon: L.divIcon({
             className: '',
@@ -347,29 +317,28 @@ export default function App() {
         }).addTo(group)
       })
       ;(directive.highlight || []).map(resolveItem).filter(Boolean).forEach(({ item }) => {
-        L.circleMarker([h - item.y, item.x], { radius: 14, color: '#fbbf24', weight: 3, fill: false }).addTo(group)
+        L.circleMarker(at(item.x, item.y), { radius: 14, color: '#fbbf24', weight: 3, fill: false }).addTo(group)
       })
       const f = directive.focus ? resolveItem(directive.focus) : null
       if (f) {
-        L.circleMarker([h - f.item.y, f.item.x], { radius: 14, color: '#22d3ee', weight: 3, fill: false }).addTo(group)
+        L.circleMarker(at(f.item.x, f.item.y), { radius: 14, color: '#22d3ee', weight: 3, fill: false }).addTo(group)
       }
     }
   }, [config, youLoc, directive])
 
-  // ---- Reveal involved layers on a new directive (no view change unless routing) ----
+  // ---- Reveal involved layers + fly to a new directive ----
   useEffect(() => {
     const map = mapRef.current
     if (!map || !directive || !config) return
-    const h = config.mapHeight
     const ids = [...(directive.route || []), ...(directive.highlight || []), directive.focus].filter(Boolean)
     const layerIds = new Set()
     const pts = []
-    if (youLoc) pts.push([h - youLoc.y, youLoc.x])
+    if (youLoc) pts.push(at(youLoc.x, youLoc.y))
     ids.forEach((id) => {
       const r = resolveItem(id)
       if (r) {
         layerIds.add(r.layer.id)
-        pts.push([h - r.item.y, r.item.x])
+        pts.push(at(r.item.x, r.item.y))
       }
     })
     if (layerIds.size) {
@@ -379,8 +348,8 @@ export default function App() {
         return next
       })
     }
-    if (pts.length >= 2) map.flyToBounds(L.latLngBounds(pts).pad(0.35), { maxZoom: 1, duration: 0.8 })
-    else if (pts.length === 1) map.flyTo(pts[0], 1, { duration: 0.8 })
+    if (pts.length >= 2) map.flyToBounds(L.latLngBounds(pts).pad(0.35), { maxZoom: NZ, duration: 0.8 })
+    else if (pts.length === 1) map.flyTo(pts[0], NZ - 1, { duration: 0.8 })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [directive])
 
@@ -404,11 +373,10 @@ export default function App() {
 
   return (
     <div className="fixed inset-0">
-      {/* Map canvas — the base layer, never moved by the overlays */}
+      {/* Map canvas — base layer, never moved by the overlays */}
       <div ref={mapEl} className="absolute inset-0 z-0 bg-slate-950" />
 
-      {/* Top toolbar — always visible; holds the drawer toggle + quick options.
-          Slim + translucent so it barely covers the map. */}
+      {/* Top toolbar */}
       <header className="absolute inset-x-0 top-0 z-[1000] flex items-center gap-2 bg-slate-900/85 px-3 py-2 ring-1 ring-white/10 backdrop-blur">
         <button
           onClick={() => setPanelOpen((o) => !o)}
@@ -441,16 +409,10 @@ export default function App() {
         </div>
       )}
 
-      {/* Backdrop (mobile) — tap to close the drawer */}
       {panelOpen && (
-        <div
-          onClick={() => setPanelOpen(false)}
-          className="fixed inset-0 z-[1000] bg-black/50 md:hidden"
-        />
+        <div onClick={() => setPanelOpen(false)} className="fixed inset-0 z-[1000] bg-black/50 md:hidden" />
       )}
 
-      {/* Side drawer — slides in from the left; off-canvas when closed so the
-          map is fully visible on mobile. */}
       <aside
         className={`fixed left-0 top-0 z-[1001] flex h-full w-[300px] max-w-[85vw] transform flex-col overflow-y-auto bg-slate-900/95 p-4 text-slate-100 shadow-2xl ring-1 ring-white/10 backdrop-blur transition-transform duration-200 ${
           panelOpen ? 'translate-x-0' : '-translate-x-full'
@@ -475,99 +437,96 @@ export default function App() {
           Fan-made collectibles tracker · sign in to sync across devices
         </p>
 
-          <div className="mt-3 rounded-lg bg-slate-800/70 p-2.5">
-            <div className="flex items-center justify-between text-xs font-bold">
-              <span>Overall</span>
-              <span className="text-cyan-300">
-                {stats.done}/{stats.total}
-              </span>
-            </div>
-            <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-700">
-              <div
-                className="h-full rounded-full bg-gradient-to-r from-cyan-400 to-fuchsia-500 transition-all"
-                style={{ width: `${stats.total ? (stats.done / stats.total) * 100 : 0}%` }}
-              />
-            </div>
+        <div className="mt-3 rounded-lg bg-slate-800/70 p-2.5">
+          <div className="flex items-center justify-between text-xs font-bold">
+            <span>Overall</span>
+            <span className="text-cyan-300">
+              {stats.done}/{stats.total}
+            </span>
           </div>
+          <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-700">
+            <div
+              className="h-full rounded-full bg-gradient-to-r from-cyan-400 to-fuchsia-500 transition-all"
+              style={{ width: `${stats.total ? (stats.done / stats.total) * 100 : 0}%` }}
+            />
+          </div>
+        </div>
 
-          <div className="mt-3 rounded-lg bg-slate-800/70 p-2.5">
-            <div className="flex items-center justify-between text-xs font-bold">
-              <span>Directions</span>
-              {youLoc && (
-                <button
-                  onClick={() => setYouLoc(null)}
-                  className="text-[11px] font-semibold text-slate-400 hover:text-slate-200"
-                >
-                  Clear location
-                </button>
-              )}
-            </div>
-            <button
-              onClick={() => setSettingLoc((s) => !s)}
-              className={`mt-1.5 w-full rounded-lg px-3 py-2 text-xs font-bold ${
-                settingLoc ? 'bg-sky-500 text-white' : 'bg-slate-700 text-sky-300 hover:bg-slate-600'
-              }`}
-            >
-              {settingLoc ? 'Click the map…' : youLoc ? '📍 Move my location' : '📍 Set my location'}
-            </button>
-            {directive && (directive.route?.length || directive.focus || directive.highlight?.length) ? (
+        <div className="mt-3 rounded-lg bg-slate-800/70 p-2.5">
+          <div className="flex items-center justify-between text-xs font-bold">
+            <span>Directions</span>
+            {youLoc && (
               <button
-                onClick={() => setDirective(null)}
-                className="mt-1.5 w-full rounded-lg border border-fuchsia-400/40 px-3 py-1.5 text-xs font-bold text-fuchsia-300 hover:bg-fuchsia-500/10"
+                onClick={() => setYouLoc(null)}
+                className="text-[11px] font-semibold text-slate-400 hover:text-slate-200"
               >
-                Clear route
+                Clear location
               </button>
-            ) : null}
+            )}
           </div>
-
-          <input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search locations…"
-            className="mt-3 w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm placeholder:text-slate-500 focus:border-cyan-400 focus:outline-none"
-          />
-
-          <div className="mt-3 space-y-2">
-            {(config?.layers || []).map((layer) => {
-              const s = stats.per[layer.id] || { done: 0, total: 0 }
-              return (
-                <div key={layer.id} className="rounded-lg bg-slate-800/60 p-2.5">
-                  <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold">
-                    <input
-                      type="checkbox"
-                      checked={!!visible[layer.id]}
-                      onChange={() => setVisible((v) => ({ ...v, [layer.id]: !v[layer.id] }))}
-                      className="h-4 w-4 accent-cyan-400"
-                    />
-                    <span className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: layer.color }} />
-                    <span className="flex-1">{layer.label}</span>
-                    <span className="text-xs text-slate-400">
-                      {s.done}/{s.total}
-                    </span>
-                  </label>
-                </div>
-              )
-            })}
-          </div>
-
-          <AuthBar />
-
           <button
-            onClick={resetAll}
-            className="mt-3 w-full rounded-lg border border-slate-700 px-3 py-2 text-xs font-bold text-slate-300 hover:bg-slate-800"
+            onClick={() => setSettingLoc((s) => !s)}
+            className={`mt-1.5 w-full rounded-lg px-3 py-2 text-xs font-bold ${
+              settingLoc ? 'bg-sky-500 text-white' : 'bg-slate-700 text-sky-300 hover:bg-slate-600'
+            }`}
           >
-            Reset progress
+            {settingLoc ? 'Click the map…' : youLoc ? '📍 Move my location' : '📍 Set my location'}
           </button>
-        </aside>
+          {directive && (directive.route?.length || directive.focus || directive.highlight?.length) ? (
+            <button
+              onClick={() => setDirective(null)}
+              className="mt-1.5 w-full rounded-lg border border-fuchsia-400/40 px-3 py-1.5 text-xs font-bold text-fuchsia-300 hover:bg-fuchsia-500/10"
+            >
+              Clear route
+            </button>
+          ) : null}
+        </div>
+
+        <input
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Search locations…"
+          className="mt-3 w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm placeholder:text-slate-500 focus:border-cyan-400 focus:outline-none"
+        />
+
+        <div className="mt-3 space-y-2">
+          {(config?.layers || []).map((layer) => {
+            const s = stats.per[layer.id] || { done: 0, total: 0 }
+            return (
+              <div key={layer.id} className="rounded-lg bg-slate-800/60 p-2.5">
+                <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold">
+                  <input
+                    type="checkbox"
+                    checked={!!visible[layer.id]}
+                    onChange={() => setVisible((v) => ({ ...v, [layer.id]: !v[layer.id] }))}
+                    className="h-4 w-4 accent-cyan-400"
+                  />
+                  <span className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: layer.color }} />
+                  <span className="flex-1">{layer.label}</span>
+                  <span className="text-xs text-slate-400">
+                    {s.done}/{s.total}
+                  </span>
+                </label>
+              </div>
+            )
+          })}
+        </div>
+
+        <AuthBar />
+
+        <button
+          onClick={resetAll}
+          className="mt-3 w-full rounded-lg border border-slate-700 px-3 py-2 text-xs font-bold text-slate-300 hover:bg-slate-800"
+        >
+          Reset progress
+        </button>
+      </aside>
 
       <AssistantChat
         currentLocation={youLoc}
         onDirective={(map) => setDirective(map)}
         onRequestSetLocation={() => setSettingLoc(true)}
       />
-
-      {/* High-detail tiled view, opened by zooming in on the overview */}
-      {detail && <DetailMap tiles={TILES} focus={detail} onClose={() => setDetail(null)} />}
     </div>
   )
 }
