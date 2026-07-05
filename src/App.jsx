@@ -221,16 +221,17 @@ export default function App() {
     const overlay = L.imageOverlay(mapImage, bounds).addTo(map)
     overlayRef.current = overlay
     const llBounds = L.latLngBounds(bounds)
-    // Fit the whole image to the container — now, after layout settles (rAF),
-    // and once the image paints — so it fills from the top and stays centered.
+    // Make the map FILL the viewport (cover) so there's never a band/space
+    // above or below it. minZoom is the "contain" zoom, so you can still zoom
+    // out to see the whole map. Re-run after layout (rAF) and image load.
     const fit = () => {
       if (!map.getContainer()) return
       map.invalidateSize()
-      map.setMinZoom(-8)
-      const z = map.getBoundsZoom(llBounds)
-      map.setMinZoom(z)
-      map.setMaxZoom(z + 5)
-      map.fitBounds(llBounds, { animate: false })
+      const containZoom = map.getBoundsZoom(llBounds, false) // whole map visible
+      const coverZoom = map.getBoundsZoom(llBounds, true) // fills the viewport
+      map.setMinZoom(containZoom)
+      map.setMaxZoom(coverZoom + 5)
+      map.setView(llBounds.getCenter(), coverZoom, { animate: false })
       map.setMaxBounds(llBounds.pad(0.2))
     }
     fit()
