@@ -278,21 +278,24 @@ export default function App() {
       ov.once('load', fit)
     }
 
-    // Mobile browsers mis-size the inline svgOverlay (renders as a tiny speck),
-    // so on mobile use the reliable imageOverlay. On desktop, render the SVG
-    // inline (svgOverlay) for crisp, uncapped deep zoom.
-    const isMobile =
-      typeof window !== 'undefined' &&
-      ((window.matchMedia && window.matchMedia('(pointer: coarse)').matches) ||
-        window.innerWidth < 768)
-
-    if (/\.svg(\?|$)/i.test(mapImage) && !isMobile) {
+    // Render the SVG INLINE (svgOverlay) on ALL devices for crisp, uncapped
+    // deep zoom. The earlier mobile "tiny speck" was a cross-document node bug:
+    // importNode adopts the parsed SVG into this document and we force it to
+    // fill the overlay, which sizes it correctly on mobile too. Falls back to
+    // imageOverlay on any failure.
+    if (/\.svg(\?|$)/i.test(mapImage)) {
       fetch(mapImage)
         .then((r) => r.text())
         .then((txt) => {
           if (cancelled) return
-          const el = new DOMParser().parseFromString(txt, 'image/svg+xml').documentElement
-          if (!el || el.nodeName.toLowerCase() !== 'svg') return useImage()
+          const parsed = new DOMParser().parseFromString(txt, 'image/svg+xml').documentElement
+          if (!parsed || parsed.nodeName.toLowerCase() !== 'svg') return useImage()
+          const el = document.importNode(parsed, true)
+          el.setAttribute('width', '100%')
+          el.setAttribute('height', '100%')
+          if (!el.getAttribute('preserveAspectRatio')) {
+            el.setAttribute('preserveAspectRatio', 'xMidYMid meet')
+          }
           isDeep = true
           const ov = L.svgOverlay(el, bounds, { interactive: false }).addTo(map)
           overlayRef.current = ov
