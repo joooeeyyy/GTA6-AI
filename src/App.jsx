@@ -459,7 +459,7 @@ export default function App() {
   }
 
   return (
-    <div className="fixed inset-0">
+    <div className="app-root">
       {/* Map canvas — the base layer, never moved by the overlays */}
       <div ref={mapEl} className="absolute inset-0 z-0 bg-slate-950" />
 
