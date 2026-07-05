@@ -112,6 +112,12 @@ export default async function handler(req, res) {
       .slice(-12)
       .map((m) => ({ role: m.role, content: m.content.slice(0, 2000) }))
 
+    // The chat UI seeds the thread with an assistant greeting, so the first
+    // message the client sends is an assistant turn. Anthropic requires the
+    // conversation to start with a user turn — drop any leading assistant
+    // messages so a first "hey" works instead of erroring.
+    while (messages.length && messages[0].role !== 'user') messages.shift()
+
     if (messages.length === 0 || messages[0].role !== 'user') {
       return res.status(400).json({ error: 'Conversation must start with a user message.' })
     }
