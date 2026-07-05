@@ -451,7 +451,7 @@ export default function App() {
   }
 
   return (
-    <div className="relative h-full w-full">
+    <div className="fixed inset-0 overflow-hidden">
       {/* Map canvas */}
       <div ref={mapEl} className="absolute inset-0 z-0" />
 
