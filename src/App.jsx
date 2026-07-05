@@ -27,16 +27,16 @@ export default function App() {
       ])
       const overlay = L.imageOverlay(mapImage, bounds).addTo(map)
 
-      // Fill the viewport (cover) so there's no band/space above the map;
-      // minZoom is the contain zoom so the whole map is still reachable.
+      // Show the WHOLE map, fit to the viewport (contain) and centered — the
+      // full map is clearly visible. Re-run after layout (rAF) and image load.
       const fit = () => {
         if (!map.getContainer()) return
         map.invalidateSize()
-        const containZoom = map.getBoundsZoom(bounds, false)
-        const coverZoom = map.getBoundsZoom(bounds, true)
-        map.setMinZoom(containZoom)
-        map.setMaxZoom(coverZoom + 5)
-        map.setView(bounds.getCenter(), coverZoom, { animate: false })
+        map.setMinZoom(-8)
+        const z = map.getBoundsZoom(bounds)
+        map.setMinZoom(z)
+        map.setMaxZoom(z + 5)
+        map.fitBounds(bounds, { animate: false })
         map.setMaxBounds(bounds.pad(0.2))
       }
       fit()
