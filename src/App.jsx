@@ -174,7 +174,6 @@ export default function App() {
       scrollWheelZoom: true,
       doubleClickZoom: true,
       bounceAtZoomLimits: false,
-      maxBoundsViscosity: 1.0, // hard bounds — map can't be dragged into empty space
     })
     L.control.zoom({ position: 'bottomleft' }).addTo(map)
     markerLayerRef.current = L.layerGroup().addTo(map)
@@ -214,13 +213,13 @@ export default function App() {
       map.invalidateSize()
       map.setMinZoom(-8)
       const z = map.getBoundsZoom(bounds)
-      // Floor at the whole-map zoom so it can't shrink into a corner / fold
-      // left when zooming out. Cap zoom-in near native so it stays crisp.
+      // Floor at the whole-map zoom so it can't shrink/fold when zooming out.
+      // Cap zoom-in near native so it stays crisp. NO maxBounds — hard bounds
+      // jam a square image against the left on a wide screen; without them the
+      // image stays centered and just zooms in place.
       map.setMinZoom(z)
       map.setMaxZoom(0.5)
       map.fitBounds(bounds, { animate: false })
-      // Tight bounds: the map always fills the view — no empty space, no fold.
-      map.setMaxBounds(bounds)
     }
     fit()
     const raf = requestAnimationFrame(fit)
