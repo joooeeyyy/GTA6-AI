@@ -87,6 +87,9 @@ export default function App() {
   const [controlsShown, setControlsShown] = useState(true) // zoom controls visibility
   const [showHint, setShowHint] = useState(true) // "drag to explore" hint
   const hideTimerRef = useRef(null)
+  // Real visible viewport height (px) — the reliable mobile-safe way to size the
+  // app to the screen (dvh/100vh can be wrong with the address bar).
+  const [vpH, setVpH] = useState(() => (typeof window !== 'undefined' ? window.innerHeight : 0))
 
   useEffect(() => {
     settingLocRef.current = settingLoc
@@ -302,15 +305,25 @@ export default function App() {
     }
   }, [config?.mapImage, config?.mapWidth, config?.mapHeight])
 
-  // Re-fit the whole map when the viewport changes (mobile rotate / URL-bar
-  // show-hide), so it never ends up sized wrong / off-screen.
+  // Keep the app sized to the true visible height and re-fit the map on any
+  // viewport change (mobile rotate / address-bar show-hide). Sizing via
+  // window.innerHeight avoids the map extending below the screen.
   useEffect(() => {
-    const onResize = () => mapRef.current?._gta6Refit?.()
+    const onResize = () => {
+      setVpH(window.innerHeight)
+      const m = mapRef.current
+      if (m) {
+        m.invalidateSize()
+        m._gta6Refit?.()
+      }
+    }
     window.addEventListener('resize', onResize)
     window.addEventListener('orientationchange', onResize)
+    const t = setTimeout(onResize, 300) // catch late mobile viewport settle
     return () => {
       window.removeEventListener('resize', onResize)
       window.removeEventListener('orientationchange', onResize)
+      clearTimeout(t)
     }
   }, [])
 
@@ -467,7 +480,7 @@ export default function App() {
   }
 
   return (
-    <div className="app-root">
+    <div className="app-root" style={vpH ? { height: `${vpH}px` } : undefined}>
       {/* Map canvas — the base layer, never moved by the overlays */}
       <div ref={mapEl} className="absolute inset-0 z-0 bg-slate-950" />
 
