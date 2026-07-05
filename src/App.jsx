@@ -77,7 +77,10 @@ export default function App() {
   const [found, setFound] = useState(loadFound)
   const [visible, setVisible] = useState({})
   const [query, setQuery] = useState('')
-  const [panelOpen, setPanelOpen] = useState(true)
+  // Drawer starts open on desktop, closed on mobile so it doesn't block the map.
+  const [panelOpen, setPanelOpen] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 768 : false,
+  )
   const [youLoc, setYouLoc] = useState(loadLoc)
   const [settingLoc, setSettingLoc] = useState(false)
   const [directive, setDirective] = useState(null)
@@ -372,30 +375,73 @@ export default function App() {
       {/* Map canvas — the base layer, never moved by the overlays */}
       <div ref={mapEl} className="absolute inset-0 z-0 bg-slate-950" />
 
+      {/* Top toolbar — always visible; holds the drawer toggle + quick options.
+          Slim + translucent so it barely covers the map. */}
+      <header className="absolute inset-x-0 top-0 z-[1000] flex items-center gap-2 bg-slate-900/85 px-3 py-2 ring-1 ring-white/10 backdrop-blur">
+        <button
+          onClick={() => setPanelOpen((o) => !o)}
+          aria-label="Open menu"
+          className="rounded-lg bg-slate-800/80 px-3 py-1.5 text-base font-bold text-cyan-300 hover:bg-slate-700"
+        >
+          ☰
+        </button>
+        <div className="text-sm font-black leading-none text-slate-100">
+          GTA 6 Map
+          <span className="ml-1 text-[9px] font-semibold uppercase tracking-widest text-cyan-400">
+            unofficial
+          </span>
+        </div>
+        <div className="ml-auto flex items-center gap-1.5">
+          <button
+            onClick={() => setSettingLoc((s) => !s)}
+            className={`rounded-lg px-3 py-1.5 text-xs font-bold ${
+              settingLoc ? 'bg-sky-500 text-white' : 'bg-slate-800/80 text-sky-300 hover:bg-slate-700'
+            }`}
+          >
+            {settingLoc ? 'Click map…' : youLoc ? '📍 Move' : '📍 Locate'}
+          </button>
+        </div>
+      </header>
+
       {settingLoc && (
-        <div className="pointer-events-none absolute left-1/2 top-3 z-[1000] -translate-x-1/2 rounded-full bg-sky-500 px-4 py-1.5 text-xs font-bold text-white shadow-lg">
+        <div className="pointer-events-none absolute left-1/2 top-14 z-[1000] -translate-x-1/2 rounded-full bg-sky-500 px-4 py-1.5 text-xs font-bold text-white shadow-lg">
           Click the map to set where you are
         </div>
       )}
 
-      <button
-        onClick={() => setPanelOpen((o) => !o)}
-        className="absolute top-3 left-3 z-[1000] rounded-lg bg-slate-900/90 px-3 py-2 text-sm font-bold text-cyan-300 shadow-lg ring-1 ring-cyan-400/30 backdrop-blur hover:bg-slate-800"
-      >
-        {panelOpen ? '✕ Hide' : '☰ Layers'}
-      </button>
-
+      {/* Backdrop (mobile) — tap to close the drawer */}
       {panelOpen && (
-        <aside className="absolute top-16 left-3 z-[1000] max-h-[calc(100vh-5rem)] w-[300px] max-w-[calc(100vw-1.5rem)] overflow-y-auto rounded-2xl bg-slate-900/90 p-4 text-slate-100 shadow-2xl ring-1 ring-white/10 backdrop-blur">
-          <h1 className="text-lg font-black leading-tight">
+        <div
+          onClick={() => setPanelOpen(false)}
+          className="fixed inset-0 z-[1000] bg-black/50 md:hidden"
+        />
+      )}
+
+      {/* Side drawer — slides in from the left; off-canvas when closed so the
+          map is fully visible on mobile. */}
+      <aside
+        className={`fixed left-0 top-0 z-[1001] flex h-full w-[300px] max-w-[85vw] transform flex-col overflow-y-auto bg-slate-900/95 p-4 text-slate-100 shadow-2xl ring-1 ring-white/10 backdrop-blur transition-transform duration-200 ${
+          panelOpen ? 'translate-x-0' : '-translate-x-full'
+        }`}
+      >
+        <div className="mb-1 flex items-center justify-between">
+          <h1 className="text-base font-black leading-tight">
             GTA 6 Interactive Map
-            <span className="ml-1 align-top text-[10px] font-semibold uppercase tracking-widest text-cyan-400">
+            <span className="ml-1 align-top text-[9px] font-semibold uppercase tracking-widest text-cyan-400">
               unofficial
             </span>
           </h1>
-          <p className="mt-0.5 text-xs text-slate-400">
-            Fan-made collectibles tracker · sign in to sync across devices
-          </p>
+          <button
+            onClick={() => setPanelOpen(false)}
+            aria-label="Close menu"
+            className="rounded-md px-2 py-1 text-slate-400 hover:bg-white/10 hover:text-white"
+          >
+            ✕
+          </button>
+        </div>
+        <p className="mt-0.5 text-xs text-slate-400">
+          Fan-made collectibles tracker · sign in to sync across devices
+        </p>
 
           <div className="mt-3 rounded-lg bg-slate-800/70 p-2.5">
             <div className="flex items-center justify-between text-xs font-bold">
@@ -481,7 +527,6 @@ export default function App() {
             Reset progress
           </button>
         </aside>
-      )}
 
       <AssistantChat
         currentLocation={youLoc}
