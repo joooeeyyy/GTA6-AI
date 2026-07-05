@@ -8,3 +8,6 @@ dist
 
 # JetBrains IDE files
 .idea/
+
+# Stray screenshots
+Screenshot*.png

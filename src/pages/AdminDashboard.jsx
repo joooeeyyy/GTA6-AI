@@ -110,9 +110,9 @@ export default function AdminDashboard() {
     map.on('click', (e) => {
       const targetId = placingRef.current
       if (!targetId) return
-      const h = mapRef.current._gta6Height || 6000
-      const x = Math.round(e.latlng.lng)
-      const y = Math.round(h - e.latlng.lat) // invert the CRS.Simple flip
+      const p = map.project(e.latlng, map._gta6z ?? 5) // back to image pixels
+      const x = Math.round(p.x)
+      const y = Math.round(p.y)
       setConfig((prev) => moveItem(prev, targetId, x, y))
       setPlacingItemId(null)
       setStatus('Pin placed. Remember to Save map.')
@@ -129,36 +129,46 @@ export default function AdminDashboard() {
   useEffect(() => {
     const map = mapRef.current
     if (!map || !config) return
-    const { mapWidth: w, mapHeight: h, mapImage } = config
-    map._gta6Height = h
-    const bounds = [
-      [0, 0],
-      [h, w],
-    ]
+    const { mapWidth: w, mapHeight: h, mapImage, tiles } = config
+    const tileSize = tiles?.tileSize || 256
+    const z = tiles?.maxNativeZoom ?? Math.ceil(Math.log2(Math.max(w, h) / tileSize))
+    map._gta6z = z
+
+    const bounds = L.latLngBounds(map.unproject([0, 0], z), map.unproject([w, h], z))
+
     if (overlayRef.current) overlayRef.current.remove()
-    overlayRef.current = L.imageOverlay(mapImage, bounds).addTo(map)
-    // Read the real container size, then drop the zoom floor to whatever fits
-    // the whole image so any-size map shows fully and centered — otherwise a
-    // large map can't zoom out past minZoom and renders a cropped slice.
+    overlayRef.current = tiles
+      ? L.tileLayer(tiles.url, {
+          tileSize,
+          maxNativeZoom: z,
+          maxZoom: z + 3,
+          bounds,
+          noWrap: true,
+        }).addTo(map)
+      : L.imageOverlay(mapImage, bounds).addTo(map)
+
+    // Read the real container size, then fit the whole map and clamp zoom.
     map.invalidateSize()
-    const llBounds = L.latLngBounds(bounds)
+    map.setMaxZoom(z + 3)
     map.setMinZoom(-10)
-    map.setMinZoom(Math.min(map.getBoundsZoom(llBounds), -3))
-    map.fitBounds(llBounds)
-    map.setMaxBounds(llBounds.pad(0.25))
-  }, [config?.mapImage, config?.mapWidth, config?.mapHeight])
+    map.setMinZoom(map.getBoundsZoom(bounds))
+    map.fitBounds(bounds)
+    map.setMaxBounds(bounds.pad(0.25))
+  }, [config?.mapImage, config?.mapWidth, config?.mapHeight, config?.tiles])
 
   // Redraw markers when items change.
   useEffect(() => {
     const group = markerLayerRef.current
-    if (!group || !config) return
+    const map = mapRef.current
+    if (!group || !config || !map) return
     group.clearLayers()
-    const h = config.mapHeight
+    const z = map._gta6z ?? 5
+    const at = (x, y) => map.unproject([x, y], z)
     config.layers.forEach((layer) => {
       layer.items.forEach((item) => {
         const placing = item.id === placingItemId
         const marker = item.imageUrl
-          ? L.marker([h - item.y, item.x], {
+          ? L.marker(at(item.x, item.y), {
               icon: L.divIcon({
                 className: '',
                 html: `<div style="width:40px;height:40px;border-radius:9999px;border:3px solid ${layer.color};background-image:url('${item.imageUrl}');background-size:cover;background-position:center;box-shadow:0 1px 5px rgba(0,0,0,.6);opacity:${placing ? 0.4 : 1}"></div>`,
@@ -166,7 +176,7 @@ export default function AdminDashboard() {
                 iconAnchor: [20, 20],
               }),
             })
-          : L.circleMarker([h - item.y, item.x], {
+          : L.circleMarker(at(item.x, item.y), {
               radius: 8,
               color: layer.color,
               weight: 2,
@@ -320,6 +330,7 @@ export default function AdminDashboard() {
       setConfig((p) => ({
         ...p,
         mapImage: url,
+        tiles: null, // a freshly uploaded single image supersedes any tile set
         ...(dims ? { mapWidth: dims.w, mapHeight: dims.h } : {}),
       }))
       setStatus(

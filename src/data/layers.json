@@ -1,7 +1,12 @@
 {
   "mapImage": "/map.svg",
-  "mapWidth": 6000,
-  "mapHeight": 6000,
+  "mapWidth": 8192,
+  "mapHeight": 8192,
+  "tiles": {
+    "url": "/tiles/gtav/{z}/{x}/{y}.jpg",
+    "tileSize": 256,
+    "maxNativeZoom": 5
+  },
   "layers": [
     {
       "id": "collectibles",

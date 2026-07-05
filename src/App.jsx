@@ -197,8 +197,8 @@ export default function App() {
     // Click to drop the player's current location (only in "set location" mode).
     map.on('click', (e) => {
       if (!settingLocRef.current) return
-      const h = map._gta6Height || 6000
-      setYouLoc({ x: Math.round(e.latlng.lng), y: Math.round(h - e.latlng.lat) })
+      const p = map.project(e.latlng, map._gta6z ?? 5)
+      setYouLoc({ x: Math.round(p.x), y: Math.round(p.y) })
       setSettingLoc(false)
     })
 
@@ -209,36 +209,52 @@ export default function App() {
     }
   }, [])
 
-  // (Re)build the image overlay + bounds when dimensions/image change.
+  // (Re)build the base layer (tiled or single image) + bounds when the map
+  // source changes. Coordinates use map.unproject at the native zoom, so stored
+  // pixel coords (item.x/y from the top-left) map straight onto the layer — one
+  // convention for both tiled and single-image maps.
   useEffect(() => {
     const map = mapRef.current
     if (!map) return
-    const { mapWidth: w, mapHeight: h, mapImage } = config
-    map._gta6Height = h
-    const bounds = [
-      [0, 0],
-      [h, w],
-    ]
+    const { mapWidth: w, mapHeight: h, mapImage, tiles } = config
+    const tileSize = tiles?.tileSize || 256
+    // Native zoom = the zoom at which one CRS unit is one image pixel.
+    const z = tiles?.maxNativeZoom ?? Math.ceil(Math.log2(Math.max(w, h) / tileSize))
+    map._gta6z = z
+
+    // Pixel (0,0)=top-left .. (w,h)=bottom-right, mapped through CRS.Simple.
+    const bounds = L.latLngBounds(map.unproject([0, 0], z), map.unproject([w, h], z))
+
     if (overlayRef.current) overlayRef.current.remove()
-    overlayRef.current = L.imageOverlay(mapImage, bounds).addTo(map)
-    // Read the real container size, then drop the zoom floor to whatever fits
-    // the whole image so any-size map shows fully and centered — otherwise a
-    // large map can't zoom out past minZoom and renders a cropped slice.
+    overlayRef.current = tiles
+      ? L.tileLayer(tiles.url, {
+          tileSize,
+          maxNativeZoom: z,
+          maxZoom: z + 3,
+          bounds,
+          noWrap: true,
+        }).addTo(map)
+      : L.imageOverlay(mapImage, bounds).addTo(map)
+
+    // Read the real container size, then fit the whole map and clamp zoom so
+    // you can't zoom out past the full map or pan off it.
     map.invalidateSize()
-    const llBounds = L.latLngBounds(bounds)
+    map.setMaxZoom(z + 3)
     map.setMinZoom(-10)
-    map.setMinZoom(Math.min(map.getBoundsZoom(llBounds), -3))
-    map.fitBounds(llBounds)
-    map.setMaxBounds(llBounds.pad(0.25))
-  }, [config.mapImage, config.mapWidth, config.mapHeight])
+    map.setMinZoom(map.getBoundsZoom(bounds))
+    map.fitBounds(bounds)
+    map.setMaxBounds(bounds.pad(0.25))
+  }, [config.mapImage, config.mapWidth, config.mapHeight, config.tiles])
 
   // Draw collectible markers.
   useEffect(() => {
     const group = markerLayerRef.current
-    if (!group) return
+    const map = mapRef.current
+    if (!group || !map) return
     group.clearLayers()
 
-    const h = config.mapHeight
+    const z = map._gta6z ?? 5
+    const at = (x, y) => map.unproject([x, y], z)
     const q = query.trim().toLowerCase()
 
     const toggleFound = (item, layer) =>
@@ -261,7 +277,7 @@ export default function App() {
 
         // Photo markers render as a circular thumbnail; the rest stay colored dots.
         const marker = item.imageUrl
-          ? L.marker([h - item.y, item.x], {
+          ? L.marker(at(item.x, item.y), {
               icon: L.divIcon({
                 className: '',
                 html: photoPinHtml(item.imageUrl, layer.color, isFound),
@@ -270,7 +286,7 @@ export default function App() {
                 popupAnchor: [0, -24],
               }),
             })
-          : L.circleMarker([h - item.y, item.x], {
+          : L.circleMarker(at(item.x, item.y), {
               radius: 8,
               color: layer.color,
               weight: 2,
@@ -300,12 +316,14 @@ export default function App() {
   // Draw the guide overlay: you-are-here, route line, waypoints, highlights.
   useEffect(() => {
     const group = guideLayerRef.current
-    if (!group) return
+    const map = mapRef.current
+    if (!group || !map) return
     group.clearLayers()
-    const h = config.mapHeight
+    const z = map._gta6z ?? 5
+    const at = (x, y) => map.unproject([x, y], z)
 
     if (youLoc) {
-      L.circleMarker([h - youLoc.y, youLoc.x], {
+      L.circleMarker(at(youLoc.x, youLoc.y), {
         radius: 7,
         color: '#0ea5e9',
         weight: 3,
@@ -320,8 +338,8 @@ export default function App() {
       const stops = (directive.route || []).map(resolveItem).filter(Boolean)
 
       const latlngs = []
-      if (youLoc) latlngs.push([h - youLoc.y, youLoc.x])
-      stops.forEach(({ item }) => latlngs.push([h - item.y, item.x]))
+      if (youLoc) latlngs.push(at(youLoc.x, youLoc.y))
+      stops.forEach(({ item }) => latlngs.push(at(item.x, item.y)))
       if (latlngs.length >= 2) {
         L.polyline(latlngs, {
           color: '#f0abfc',
@@ -333,7 +351,7 @@ export default function App() {
 
       // Numbered waypoint badges.
       stops.forEach(({ item }, idx) => {
-        L.marker([h - item.y, item.x], {
+        L.marker(at(item.x, item.y), {
           interactive: false,
           icon: L.divIcon({
             className: '',
@@ -346,7 +364,7 @@ export default function App() {
 
       // Highlight rings.
       ;(directive.highlight || []).map(resolveItem).filter(Boolean).forEach(({ item }) => {
-        L.circleMarker([h - item.y, item.x], {
+        L.circleMarker(at(item.x, item.y), {
           radius: 14,
           color: '#fbbf24',
           weight: 3,
@@ -357,7 +375,7 @@ export default function App() {
       // Focus ring.
       const f = directive.focus ? resolveItem(directive.focus) : null
       if (f) {
-        L.circleMarker([h - f.item.y, f.item.x], {
+        L.circleMarker(at(f.item.x, f.item.y), {
           radius: 14,
           color: '#22d3ee',
           weight: 3,
@@ -371,17 +389,18 @@ export default function App() {
   useEffect(() => {
     const map = mapRef.current
     if (!map || !directive) return
-    const h = config.mapHeight
+    const z = map._gta6z ?? 5
+    const at = (x, y) => map.unproject([x, y], z)
 
     const ids = [...(directive.route || []), ...(directive.highlight || []), directive.focus].filter(Boolean)
     const layerIds = new Set()
     const pts = []
-    if (youLoc) pts.push([h - youLoc.y, youLoc.x])
+    if (youLoc) pts.push(at(youLoc.x, youLoc.y))
     ids.forEach((id) => {
       const r = resolveItem(id)
       if (r) {
         layerIds.add(r.layer.id)
-        pts.push([h - r.item.y, r.item.x])
+        pts.push(at(r.item.x, r.item.y))
       }
     })
 
@@ -396,9 +415,9 @@ export default function App() {
     }
 
     if (pts.length >= 2) {
-      map.flyToBounds(L.latLngBounds(pts).pad(0.35), { maxZoom: 1, duration: 0.8 })
+      map.flyToBounds(L.latLngBounds(pts).pad(0.35), { maxZoom: z - 1, duration: 0.8 })
     } else if (pts.length === 1) {
-      map.flyTo(pts[0], 1, { duration: 0.8 })
+      map.flyTo(pts[0], z - 1, { duration: 0.8 })
     }
     // Only react to a new directive; coords/loc are read from the current closure.
     // eslint-disable-next-line react-hooks/exhaustive-deps
