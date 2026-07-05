@@ -191,8 +191,8 @@ export default function App() {
       scrollWheelZoom: 'center',
       doubleClickZoom: 'center',
       bounceAtZoomLimits: false,
-      dragging: true, // pan freely — drag the map back to center any time
-      inertia: true,
+      dragging: false, // locked to center — zoom only, so it never pans off-screen
+      inertia: false,
     })
     markerLayerRef.current = L.layerGroup().addTo(map)
     guideLayerRef.current = L.layerGroup().addTo(map)
@@ -684,8 +684,8 @@ export default function App() {
       {showHint && (
         <div className="pointer-events-none absolute bottom-24 left-1/2 z-[1000] -translate-x-1/2">
           <div className="flex items-center gap-2 rounded-full bg-slate-900/85 px-4 py-2 text-xs font-bold text-cyan-100 shadow-lg ring-1 ring-white/10 backdrop-blur">
-            <span className="animate-bounce text-base">👆</span>
-            Drag to explore · pinch to zoom
+            <span className="animate-bounce text-base">🔍</span>
+            Pinch or use +/− to zoom
           </div>
         </div>
       )}
