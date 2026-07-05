@@ -278,10 +278,15 @@ export default function App() {
       ov.once('load', fit)
     }
 
-    // Render the SVG INLINE (vector) so it stays crisp at any zoom with no
-    // browser image-size cap. Same-origin now, so the fetch works; fall back
-    // to <img> on any failure.
-    if (/\.svg(\?|$)/i.test(mapImage)) {
+    // Mobile browsers mis-size the inline svgOverlay (renders as a tiny speck),
+    // so on mobile use the reliable imageOverlay. On desktop, render the SVG
+    // inline (svgOverlay) for crisp, uncapped deep zoom.
+    const isMobile =
+      typeof window !== 'undefined' &&
+      ((window.matchMedia && window.matchMedia('(pointer: coarse)').matches) ||
+        window.innerWidth < 768)
+
+    if (/\.svg(\?|$)/i.test(mapImage) && !isMobile) {
       fetch(mapImage)
         .then((r) => r.text())
         .then((txt) => {
