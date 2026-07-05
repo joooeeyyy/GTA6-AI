@@ -221,8 +221,15 @@ export default function App() {
     ]
     if (overlayRef.current) overlayRef.current.remove()
     overlayRef.current = L.imageOverlay(mapImage, bounds).addTo(map)
-    map.fitBounds(bounds)
-    map.setMaxBounds(L.latLngBounds(bounds).pad(0.25))
+    // Read the real container size, then drop the zoom floor to whatever fits
+    // the whole image so any-size map shows fully and centered — otherwise a
+    // large map can't zoom out past minZoom and renders a cropped slice.
+    map.invalidateSize()
+    const llBounds = L.latLngBounds(bounds)
+    map.setMinZoom(-10)
+    map.setMinZoom(Math.min(map.getBoundsZoom(llBounds), -3))
+    map.fitBounds(llBounds)
+    map.setMaxBounds(llBounds.pad(0.25))
   }, [config.mapImage, config.mapWidth, config.mapHeight])
 
   // Draw collectible markers.
