@@ -84,10 +84,24 @@ export default function App() {
   const [youLoc, setYouLoc] = useState(loadLoc)
   const [settingLoc, setSettingLoc] = useState(false)
   const [directive, setDirective] = useState(null)
+  const [controlsShown, setControlsShown] = useState(true) // zoom controls visibility
+  const [showHint, setShowHint] = useState(true) // "drag to explore" hint
+  const hideTimerRef = useRef(null)
 
   useEffect(() => {
     settingLocRef.current = settingLoc
   }, [settingLoc])
+
+  // Show controls briefly on load, then let them auto-hide; dismiss the drag
+  // hint after a few seconds.
+  useEffect(() => {
+    hideTimerRef.current = setTimeout(() => setControlsShown(false), 4000)
+    const h = setTimeout(() => setShowHint(false), 6000)
+    return () => {
+      clearTimeout(hideTimerRef.current)
+      clearTimeout(h)
+    }
+  }, [])
 
   const resolveItem = (idOrName) => {
     if (!idOrName || !config) return null
@@ -177,10 +191,19 @@ export default function App() {
       dragging: true, // pan freely — drag the map back to center any time
       inertia: true,
     })
-    L.control.zoom({ position: 'bottomleft' }).addTo(map)
     markerLayerRef.current = L.layerGroup().addTo(map)
     guideLayerRef.current = L.layerGroup().addTo(map)
     mapRef.current = map
+
+    // Any interaction reveals the zoom controls and dismisses the drag hint;
+    // controls auto-hide again after a few idle seconds.
+    const reveal = () => {
+      setShowHint(false)
+      setControlsShown(true)
+      clearTimeout(hideTimerRef.current)
+      hideTimerRef.current = setTimeout(() => setControlsShown(false), 3500)
+    }
+    map.on('click drag zoomstart movestart', reveal)
 
     map.on('click', (e) => {
       if (!settingLocRef.current) return
@@ -210,16 +233,16 @@ export default function App() {
     const overlay = L.imageOverlay(mapImage, bounds).addTo(map)
     overlayRef.current = overlay
 
+    const pad = L.point(40, 40)
     const fit = () => {
       if (!map.getContainer()) return
       map.invalidateSize()
       map.setMinZoom(-8)
-      const z = map.getBoundsZoom(bounds)
-      // Whole-map floor (no fold on zoom-out); generous zoom-in. NO maxBounds,
-      // so the map can be freely dragged back to center and stays centered.
+      // Fit the WHOLE map with margin so it loads zoomed out, not zoomed in.
+      const z = map.getBoundsZoom(bounds, false, pad)
       map.setMinZoom(z)
       map.setMaxZoom(z + 6)
-      map.fitBounds(bounds, { animate: false })
+      map.fitBounds(bounds, { animate: false, padding: [40, 40] })
     }
     fit()
     const raf = requestAnimationFrame(fit)
@@ -542,6 +565,38 @@ export default function App() {
         onDirective={(map) => setDirective(map)}
         onRequestSetLocation={() => setSettingLoc(true)}
       />
+
+      {/* Zoom controls — hidden until the user taps/interacts, then auto-hide */}
+      <div
+        className={`absolute bottom-4 left-3 z-[1000] flex flex-col overflow-hidden rounded-xl ring-1 ring-white/15 shadow-lg transition-opacity duration-300 ${
+          controlsShown ? 'opacity-100' : 'pointer-events-none opacity-0'
+        }`}
+      >
+        <button
+          onClick={() => mapRef.current?.zoomIn()}
+          aria-label="Zoom in"
+          className="h-11 w-11 bg-slate-900/90 text-2xl font-bold text-cyan-300 backdrop-blur hover:bg-slate-800"
+        >
+          +
+        </button>
+        <button
+          onClick={() => mapRef.current?.zoomOut()}
+          aria-label="Zoom out"
+          className="h-11 w-11 border-t border-white/10 bg-slate-900/90 text-2xl font-bold text-cyan-300 backdrop-blur hover:bg-slate-800"
+        >
+          −
+        </button>
+      </div>
+
+      {/* One-time hint: you can drag the map with your finger */}
+      {showHint && (
+        <div className="pointer-events-none absolute bottom-24 left-1/2 z-[1000] -translate-x-1/2">
+          <div className="flex items-center gap-2 rounded-full bg-slate-900/85 px-4 py-2 text-xs font-bold text-cyan-100 shadow-lg ring-1 ring-white/10 backdrop-blur">
+            <span className="animate-bounce text-base">👆</span>
+            Drag to explore · pinch to zoom
+          </div>
+        </div>
+      )}
     </div>
   )
 }
