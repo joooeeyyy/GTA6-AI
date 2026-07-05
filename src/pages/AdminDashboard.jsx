@@ -137,23 +137,31 @@ export default function AdminDashboard() {
     const bounds = L.latLngBounds(map.unproject([0, 0], z), map.unproject([w, h], z))
 
     if (overlayRef.current) overlayRef.current.remove()
-    overlayRef.current = tiles
+    const layer = tiles
       ? L.tileLayer(tiles.url, {
           tileSize,
           maxNativeZoom: z,
           maxZoom: z + 3,
           bounds,
           noWrap: true,
-        }).addTo(map)
-      : L.imageOverlay(mapImage, bounds).addTo(map)
-
-    // Read the real container size, then fit the whole map and clamp zoom.
-    map.invalidateSize()
+        })
+      : L.imageOverlay(mapImage, bounds)
+    overlayRef.current = layer.addTo(map)
     map.setMaxZoom(z + 3)
-    map.setMinZoom(-10)
-    map.setMinZoom(map.getBoundsZoom(bounds))
-    map.fitBounds(bounds)
-    map.setMaxBounds(bounds.pad(0.25))
+
+    // Fit now, after layout settles (rAF), and once the image/tiles paint — so
+    // the map fills the container instead of rendering low on first mount.
+    const fit = () => {
+      map.invalidateSize()
+      map.setMinZoom(-10)
+      map.setMinZoom(map.getBoundsZoom(bounds))
+      map.fitBounds(bounds, { animate: false })
+      map.setMaxBounds(bounds.pad(0.25))
+    }
+    fit()
+    const raf = requestAnimationFrame(fit)
+    layer.once('load', fit)
+    return () => cancelAnimationFrame(raf)
   }, [config?.mapImage, config?.mapWidth, config?.mapHeight, config?.tiles])
 
   // Redraw markers when items change.
