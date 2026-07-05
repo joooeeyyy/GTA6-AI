@@ -174,6 +174,8 @@ export default function App() {
       scrollWheelZoom: 'center',
       doubleClickZoom: 'center',
       bounceAtZoomLimits: false,
+      dragging: true, // pan freely — drag the map back to center any time
+      inertia: true,
     })
     L.control.zoom({ position: 'bottomleft' }).addTo(map)
     markerLayerRef.current = L.layerGroup().addTo(map)
@@ -204,58 +206,25 @@ export default function App() {
       [0, 0],
       [h, w],
     ])
-    if (overlayRef.current) {
-      overlayRef.current.remove()
-      overlayRef.current = null
-    }
-    let cancelled = false
+    if (overlayRef.current) overlayRef.current.remove()
+    const overlay = L.imageOverlay(mapImage, bounds).addTo(map)
+    overlayRef.current = overlay
 
-    // Floor at the whole-map zoom (no fold on zoom-out). deep=true for inline
-    // SVG (no size cap → very deep crisp zoom); shallower for a plain <img>.
-    // NO maxBounds — hard bounds jam the map to the left on a wide screen.
-    const fit = (deep) => {
+    const fit = () => {
       if (!map.getContainer()) return
       map.invalidateSize()
       map.setMinZoom(-8)
       const z = map.getBoundsZoom(bounds)
+      // Whole-map floor (no fold on zoom-out); generous zoom-in. NO maxBounds,
+      // so the map can be freely dragged back to center and stays centered.
       map.setMinZoom(z)
-      map.setMaxZoom(z + (deep ? 14 : 4))
+      map.setMaxZoom(z + 6)
       map.fitBounds(bounds, { animate: false })
     }
-
-    const useImage = () => {
-      const ov = L.imageOverlay(mapImage, bounds).addTo(map)
-      overlayRef.current = ov
-      fit(false)
-      requestAnimationFrame(() => fit(false))
-      ov.once('load', () => fit(false))
-    }
-
-    // For an SVG, fetch it and render INLINE via svgOverlay — a real vector
-    // element that stays crisp at any scale with no browser image-size cap,
-    // so zoom-in is effectively unlimited. Fall back to <img> on any failure.
-    if (/\.svg(\?|$)/i.test(mapImage)) {
-      fetch(mapImage)
-        .then((r) => r.text())
-        .then((txt) => {
-          if (cancelled) return
-          const el = new DOMParser().parseFromString(txt, 'image/svg+xml').documentElement
-          if (!el || el.nodeName.toLowerCase() !== 'svg') return useImage()
-          const ov = L.svgOverlay(el, bounds, { interactive: false }).addTo(map)
-          overlayRef.current = ov
-          fit(true)
-          requestAnimationFrame(() => fit(true))
-        })
-        .catch(() => {
-          if (!cancelled) useImage()
-        })
-    } else {
-      useImage()
-    }
-
-    return () => {
-      cancelled = true
-    }
+    fit()
+    const raf = requestAnimationFrame(fit)
+    overlay.once('load', fit)
+    return () => cancelAnimationFrame(raf)
   }, [config?.mapImage, config?.mapWidth, config?.mapHeight])
 
   // ---- Markers ----
