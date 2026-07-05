@@ -212,6 +212,14 @@ export default function App() {
       setSettingLoc(false)
     })
 
+    // Keep the map locked to center: after ANY zoom (pinch / scroll / buttons /
+    // double-tap), snap the view back to the map's middle so it can never drift
+    // off-center. Leaflet places that center point at the middle of the current
+    // screen (using the live width/height), on both mobile and desktop.
+    map.on('zoomend', () => {
+      if (map._gta6Center) map.setView(map._gta6Center, map.getZoom(), { animate: false })
+    })
+
     return () => {
       map.remove()
       mapRef.current = null
