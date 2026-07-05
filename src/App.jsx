@@ -194,10 +194,11 @@ export default function App() {
     const bounds = L.latLngBounds(map.unproject([0, 0], NZ), map.unproject([dim, dim], NZ))
     const layer = L.tileLayer(TILES.url, {
       tileSize: TILES.tileSize,
+      minZoom: 0,
       maxNativeZoom: NZ,
-      maxZoom: NZ + 2,
-      bounds,
+      maxZoom: NZ, // never request tiles past the levels that exist (no 404 = no blank)
       noWrap: true,
+      // no `bounds` option — it can wrongly cull tiles and leave gaps
     }).addTo(map)
     overlayRef.current = layer
 
@@ -206,9 +207,9 @@ export default function App() {
       map.invalidateSize()
       const z = map.getBoundsZoom(bounds)
       map.setMinZoom(z)
-      map.setMaxZoom(NZ + 2)
+      map.setMaxZoom(NZ)
       map.fitBounds(bounds, { animate: false })
-      map.setMaxBounds(bounds.pad(0.5))
+      // no maxBounds — avoids pinning the map to a corner while zooming
     }
     fit()
     const raf = requestAnimationFrame(fit)
