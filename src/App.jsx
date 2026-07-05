@@ -86,6 +86,8 @@ export default function App() {
   const [directive, setDirective] = useState(null)
   const [controlsShown, setControlsShown] = useState(true) // zoom controls visibility
   const [showHint, setShowHint] = useState(true) // "drag to explore" hint
+  const [mag, setMag] = useState(false) // magnifier/loupe on?
+  const [lens, setLens] = useState(null) // { x, y, bw, bh, px, py } lens render data
   const hideTimerRef = useRef(null)
   // Real visible viewport height (px) — the reliable mobile-safe way to size the
   // app to the screen (dvh/100vh can be wrong with the address bar).
@@ -215,13 +217,17 @@ export default function App() {
       setSettingLoc(false)
     })
 
-    // Keep the map locked to center: after ANY zoom (pinch / scroll / buttons /
-    // double-tap), snap the view back to the map's middle so it can never drift
-    // off-center. Leaflet places that center point at the middle of the current
-    // screen (using the live width/height), on both mobile and desktop.
-    map.on('zoomend', () => {
-      if (map._gta6Center) map.setView(map._gta6Center, map.getZoom(), { animate: false })
-    })
+    // Hard-lock to center: after ANY zoom or move (including at max zoom), snap
+    // the view back to the map's middle so it can never drift off-screen. The
+    // guard prevents the setView's own moveend from recursing.
+    let recentering = false
+    const recenter = () => {
+      if (recentering || !map._gta6Center) return
+      recentering = true
+      map.setView(map._gta6Center, map.getZoom(), { animate: false })
+      recentering = false
+    }
+    map.on('zoomend moveend', recenter)
 
     return () => {
       map.remove()
@@ -313,6 +319,44 @@ export default function App() {
       cancelled = true
     }
   }, [config?.mapImage, config?.mapWidth, config?.mapHeight])
+
+  // Magnifier / loupe: when on, a circular lens follows the pointer/finger and
+  // shows a crisp, zoomed-in slice of the map SVG at that spot.
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !mag || !config) return
+    const container = map.getContainer()
+    const R = 84 // lens radius (px)
+    const FRAC = 0.06 // lens shows 6% of the map width → strong magnification
+    const w = config.mapWidth
+    const h = config.mapHeight
+    const compute = (cx, cy) => {
+      const ll = map.containerPointToLatLng([cx, cy])
+      const fx = ll.lng / w
+      const fy = 1 - ll.lat / h
+      if (fx < 0 || fx > 1 || fy < 0 || fy > 1) return setLens(null)
+      const bw = (R * 2) / FRAC
+      const bh = bw * (h / w)
+      setLens({ x: cx, y: cy, bw, bh, px: R - fx * bw, py: R - fy * bh })
+    }
+    const onMouse = (e) => compute(e.containerPoint.x, e.containerPoint.y)
+    const onTouch = (e) => {
+      const t = e.touches && e.touches[0]
+      if (!t) return
+      const rect = container.getBoundingClientRect()
+      compute(t.clientX - rect.left, t.clientY - rect.top)
+      e.preventDefault()
+    }
+    map.on('mousemove', onMouse)
+    container.addEventListener('touchstart', onTouch, { passive: false })
+    container.addEventListener('touchmove', onTouch, { passive: false })
+    return () => {
+      map.off('mousemove', onMouse)
+      container.removeEventListener('touchstart', onTouch)
+      container.removeEventListener('touchmove', onTouch)
+      setLens(null)
+    }
+  }, [mag, config])
 
   // Keep the app sized to the true visible height and re-fit the map on any
   // viewport change (mobile rotate / address-bar show-hide). Sizing via
@@ -678,7 +722,40 @@ export default function App() {
         >
           −
         </button>
+        <button
+          onClick={() => setMag((m) => !m)}
+          aria-label="Magnifier"
+          title="Magnifier — inspect a section up close"
+          className={`h-11 w-11 border-t border-white/10 text-lg font-bold backdrop-blur ${
+            mag ? 'bg-cyan-500 text-slate-950' : 'bg-slate-900/90 text-cyan-300 hover:bg-slate-800'
+          }`}
+        >
+          🔬
+        </button>
       </div>
+
+      {/* Magnifier lens — a crisp zoomed slice of the map under the pointer */}
+      {mag && lens && (
+        <div
+          className="pointer-events-none absolute z-[1500] rounded-full border-2 border-cyan-400 shadow-2xl"
+          style={{
+            left: lens.x - 84,
+            top: lens.y - 84,
+            width: 168,
+            height: 168,
+            backgroundColor: '#0b1020',
+            backgroundImage: `url('${config?.mapImage}')`,
+            backgroundRepeat: 'no-repeat',
+            backgroundSize: `${lens.bw}px ${lens.bh}px`,
+            backgroundPosition: `${lens.px}px ${lens.py}px`,
+          }}
+        />
+      )}
+      {mag && (
+        <div className="pointer-events-none absolute left-1/2 top-14 z-[1000] -translate-x-1/2 rounded-full bg-slate-900/85 px-3 py-1.5 text-[11px] font-bold text-cyan-200 ring-1 ring-white/10 backdrop-blur">
+          🔬 Move over the map to inspect · tap 🔬 to exit
+        </div>
+      )}
 
       {/* One-time hint: you can drag the map with your finger */}
       {showHint && (
