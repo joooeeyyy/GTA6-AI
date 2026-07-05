@@ -234,6 +234,7 @@ export default function App() {
     overlayRef.current = overlay
 
     const pad = L.point(40, 40)
+    map._gta6Center = bounds.getCenter() // map middle, used to recenter on zoom
     const fit = () => {
       if (!map.getContainer()) return
       map.invalidateSize()
@@ -573,14 +574,20 @@ export default function App() {
         }`}
       >
         <button
-          onClick={() => mapRef.current?.zoomIn()}
+          onClick={() => {
+            const m = mapRef.current
+            if (m) m.setView(m._gta6Center, m.getZoom() + 1, { animate: true })
+          }}
           aria-label="Zoom in"
           className="h-11 w-11 bg-slate-900/90 text-2xl font-bold text-cyan-300 backdrop-blur hover:bg-slate-800"
         >
           +
         </button>
         <button
-          onClick={() => mapRef.current?.zoomOut()}
+          onClick={() => {
+            const m = mapRef.current
+            if (m) m.setView(m._gta6Center, m.getZoom() - 1, { animate: true })
+          }}
           aria-label="Zoom out"
           className="h-11 w-11 border-t border-white/10 bg-slate-900/90 text-2xl font-bold text-cyan-300 backdrop-blur hover:bg-slate-800"
         >
