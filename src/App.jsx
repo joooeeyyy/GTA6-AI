@@ -169,7 +169,13 @@ export default function App() {
       crs: L.CRS.Simple,
       zoomSnap: 0,
       attributionControl: false,
+      zoomControl: false, // added below, positioned clear of the toolbar
+      touchZoom: true,
+      scrollWheelZoom: true,
+      doubleClickZoom: true,
+      bounceAtZoomLimits: false,
     })
+    L.control.zoom({ position: 'bottomleft' }).addTo(map)
     markerLayerRef.current = L.layerGroup().addTo(map)
     guideLayerRef.current = L.layerGroup().addTo(map)
     mapRef.current = map
@@ -207,10 +213,12 @@ export default function App() {
       map.invalidateSize()
       map.setMinZoom(-8)
       const z = map.getBoundsZoom(bounds)
-      map.setMinZoom(z)
-      map.setMaxZoom(z + 5)
+      // Comfortable range: a little zoom-out for context, plenty of zoom-in.
+      map.setMinZoom(z - 1)
+      map.setMaxZoom(z + 6)
       map.fitBounds(bounds, { animate: false })
-      map.setMaxBounds(bounds.pad(0.2))
+      // Loose bounds so pinch/scroll zoom is never clamped/bounced.
+      map.setMaxBounds(bounds.pad(1))
     }
     fit()
     const raf = requestAnimationFrame(fit)
