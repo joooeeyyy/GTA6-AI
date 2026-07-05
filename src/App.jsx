@@ -245,20 +245,19 @@ export default function App() {
       overlayRef.current = null
     }
     let cancelled = false
-    let isDeep = false
+    let maxDelta = 6 // how many zoom levels past the whole-map fit are allowed
     const pad = L.point(40, 40)
     map._gta6Center = bounds.getCenter() // map middle, used to recenter on zoom
 
     // Fit the WHOLE map with margin (loads zoomed out) against the CURRENT
-    // container size. isDeep=true for the inline SVG (no image-size cap → crisp
-    // deep zoom); shallower for the <img> fallback.
+    // container size, then allow zooming in maxDelta levels past that.
     const fit = () => {
       if (!map.getContainer()) return
       map.invalidateSize()
       map.setMinZoom(-8)
       const z = map.getBoundsZoom(bounds, false, pad)
       map.setMinZoom(z)
-      map.setMaxZoom(z + (isDeep ? 12 : 6))
+      map.setMaxZoom(z + maxDelta)
       map.fitBounds(bounds, { animate: false, padding: [40, 40] })
     }
     map._gta6Refit = fit
@@ -278,12 +277,16 @@ export default function App() {
       ov.once('load', fit)
     }
 
-    // Render the SVG INLINE (svgOverlay) on ALL devices for crisp, uncapped
-    // deep zoom. The earlier mobile "tiny speck" was a cross-document node bug:
-    // importNode adopts the parsed SVG into this document and we force it to
-    // fill the overlay, which sizes it correctly on mobile too. Falls back to
-    // imageOverlay on any failure.
-    if (/\.svg(\?|$)/i.test(mapImage)) {
+    // Desktop: inline vector (svgOverlay) for crisp, uncapped deep zoom.
+    // Mobile: svgOverlay mis-sizes (tiny speck), so use the reliable
+    // imageOverlay but allow deep free zoom (softens past the raster cap,
+    // never restricted).
+    const isMobile =
+      typeof window !== 'undefined' &&
+      ((window.matchMedia && window.matchMedia('(pointer: coarse)').matches) ||
+        window.innerWidth < 768)
+
+    if (/\.svg(\?|$)/i.test(mapImage) && !isMobile) {
       fetch(mapImage)
         .then((r) => r.text())
         .then((txt) => {
@@ -293,10 +296,7 @@ export default function App() {
           const el = document.importNode(parsed, true)
           el.setAttribute('width', '100%')
           el.setAttribute('height', '100%')
-          if (!el.getAttribute('preserveAspectRatio')) {
-            el.setAttribute('preserveAspectRatio', 'xMidYMid meet')
-          }
-          isDeep = true
+          maxDelta = 12
           const ov = L.svgOverlay(el, bounds, { interactive: false }).addTo(map)
           overlayRef.current = ov
           runFits()
@@ -305,6 +305,7 @@ export default function App() {
           if (!cancelled) useImage()
         })
     } else {
+      if (isMobile) maxDelta = 9 // let mobile zoom in freely
       useImage()
     }
 
