@@ -170,9 +170,9 @@ export default function App() {
       zoomSnap: 1,
       attributionControl: false,
       zoomControl: false, // added below, positioned clear of the toolbar
-      touchZoom: true,
-      scrollWheelZoom: true,
-      doubleClickZoom: true,
+      touchZoom: 'center', // pinch zooms toward the screen center, not the pinch point
+      scrollWheelZoom: 'center',
+      doubleClickZoom: 'center',
       bounceAtZoomLimits: false,
     })
     L.control.zoom({ position: 'bottomleft' }).addTo(map)
