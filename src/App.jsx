@@ -5,9 +5,14 @@ import { useAuth } from './contexts/AuthContext.jsx'
 import { track } from './firebase.js'
 import AssistantChat from './components/AssistantChat.jsx'
 import AuthBar from './components/AuthBar.jsx'
+import DetailMap from './components/DetailMap.jsx'
 
 const STORAGE_KEY = 'gta6map.found.v1'
 const LOC_KEY = 'gta6map.loc.v1'
+
+// High-resolution tile pyramid (the full 8192 detail), used by the zoomed-in
+// detail view. Served statically from the deploy.
+const TILES = { url: '/tiles/gtav/{z}/{x}/{y}.jpg', tileSize: 256, maxNativeZoom: 5 }
 
 function loadFound() {
   try {
@@ -84,6 +89,7 @@ export default function App() {
   const [youLoc, setYouLoc] = useState(loadLoc)
   const [settingLoc, setSettingLoc] = useState(false)
   const [directive, setDirective] = useState(null)
+  const [detail, setDetail] = useState(null) // { fx, fy } focus when zoomed in
 
   useEffect(() => {
     settingLocRef.current = settingLoc
@@ -187,6 +193,21 @@ export default function App() {
       setSettingLoc(false)
     })
 
+    // Zooming in past the overview level opens the high-detail (tiled) view,
+    // focused on wherever the user was looking. The overview snaps back to fit
+    // behind it, so returning shows the whole map again.
+    map.on('zoomend', () => {
+      const fit = map._fitZoom
+      if (fit == null || map.getZoom() < fit + 0.5) return
+      const c = map.getCenter()
+      const w = map._gta6W || 1
+      const h = map._gta6H || 1
+      const fx = Math.min(Math.max(c.lng / w, 0), 1)
+      const fy = Math.min(Math.max((h - c.lat) / h, 0), 1)
+      map.setView(c, fit, { animate: false })
+      setDetail({ fx, fy })
+    })
+
     return () => {
       map.remove()
       mapRef.current = null
@@ -213,13 +234,14 @@ export default function App() {
       map.invalidateSize()
       map.setMinZoom(-8)
       const z = map.getBoundsZoom(bounds)
-      // Zoom-out for context; cap zoom-in at native (zoom 0, where the image is
-      // 1:1) so it never upscales into a blur. A hair over native (0.5) is fine
-      // on high-DPI screens.
+      // Overview shows the whole map; a small zoom-in (to z+1) triggers the
+      // high-detail tiled view instead of upscaling this flat image.
+      map._gta6W = w
+      map._gta6H = h
+      map._fitZoom = z
       map.setMinZoom(z - 1)
-      map.setMaxZoom(0.5)
+      map.setMaxZoom(z + 1)
       map.fitBounds(bounds, { animate: false })
-      // Loose bounds so pinch/scroll zoom is never clamped/bounced.
       map.setMaxBounds(bounds.pad(1))
     }
     fit()
@@ -543,6 +565,9 @@ export default function App() {
         onDirective={(map) => setDirective(map)}
         onRequestSetLocation={() => setSettingLoc(true)}
       />
+
+      {/* High-detail tiled view, opened by zooming in on the overview */}
+      {detail && <DetailMap tiles={TILES} focus={detail} onClose={() => setDetail(null)} />}
     </div>
   )
 }
