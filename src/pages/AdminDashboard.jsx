@@ -46,6 +46,7 @@ export default function AdminDashboard() {
   const [selectedLayerId, setSelectedLayerId] = useState(() => bundledMap.layers[0]?.id || null)
   const [placingItemId, setPlacingItemId] = useState(null)
   const [uploadingItemId, setUploadingItemId] = useState(null)
+  const [uploadingMap, setUploadingMap] = useState(false)
   const [status, setStatus] = useState('')
 
   // AI generation panel
@@ -290,6 +291,42 @@ export default function AdminDashboard() {
     }
   }
 
+  // Upload the MAIN map image to Firebase Storage, store its download URL, and
+  // auto-fill width/height from the image's natural pixel size — L.CRS.Simple
+  // needs these to match the image. Admins can still paste a URL instead.
+  const handleMapImageUpload = async (file) => {
+    if (!file) return
+    setUploadingMap(true)
+    setStatus('Uploading map image…')
+    try {
+      // Read natural dimensions before upload so width/height match the image.
+      const dims = await new Promise((resolve) => {
+        const img = new Image()
+        img.onload = () => resolve({ w: img.naturalWidth, h: img.naturalHeight })
+        img.onerror = () => resolve(null)
+        img.src = URL.createObjectURL(file)
+      })
+      const safe = file.name.replace(/[^\w.\-]+/g, '_')
+      const r = storageRef(storage, `gta6/map/${Date.now()}-${safe}`)
+      await uploadBytes(r, file)
+      const url = await getDownloadURL(r)
+      setConfig((p) => ({
+        ...p,
+        mapImage: url,
+        ...(dims ? { mapWidth: dims.w, mapHeight: dims.h } : {}),
+      }))
+      setStatus(
+        dims
+          ? `Map image uploaded (${dims.w}×${dims.h}). Remember to Save map.`
+          : 'Map image uploaded. Set width/height, then Save map.',
+      )
+    } catch (err) {
+      setStatus(`Map upload failed (${err.code || err.message}). You can paste an image URL instead.`)
+    } finally {
+      setUploadingMap(false)
+    }
+  }
+
   // ---- AI generation ----
   const generate = async () => {
     if (!aiPrompt.trim() || aiBusy || !selectedLayer) return
@@ -375,11 +412,26 @@ export default function AdminDashboard() {
           {/* Map dimensions */}
           <Section title="Map image">
             <label className="block text-[11px] text-slate-400">Image URL / path</label>
-            <input
-              value={config.mapImage}
-              onChange={(e) => setConfig((p) => ({ ...p, mapImage: e.target.value }))}
-              className={inputCls}
-            />
+            <div className="flex gap-2">
+              <input
+                value={config.mapImage}
+                onChange={(e) => setConfig((p) => ({ ...p, mapImage: e.target.value }))}
+                className={`${inputCls} flex-1`}
+              />
+              <label
+                className="inline-flex cursor-pointer items-center rounded-lg bg-slate-700 px-3 text-sm font-semibold hover:bg-slate-600"
+                title="Upload a map image — auto-fills width & height"
+              >
+                {uploadingMap ? '…' : '📤 Upload'}
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  disabled={uploadingMap}
+                  onChange={(e) => handleMapImageUpload(e.target.files?.[0])}
+                />
+              </label>
+            </div>
             <div className="mt-2 flex gap-2">
               <NumberField
                 label="Width"
