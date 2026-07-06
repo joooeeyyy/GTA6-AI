@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { TransformWrapper, TransformComponent } from 'react-zoom-pan-pinch'
 import { loadMapData } from './api/gta6.js'
 import AssistantChat from './components/AssistantChat.jsx'
@@ -10,17 +10,35 @@ const FALLBACK_MAP = '/gtav-map.svg'
 // zoom + drag pan, kept inside the viewport (limitToBounds) so it can never
 // leave the screen, and centered on load. The map image is the vector SVG, so
 // it stays crisp at any zoom.
+//
+// Markers (collectibles, missions, etc.) live INSIDE the TransformComponent so
+// they pan/zoom with the map. Each item carries map-space x/y coordinates; we
+// position it as a percentage of the map's native width/height. Because the map
+// is square, we render it into a square content box that fits the viewport, so
+// the percentage coordinates line up exactly with the rendered image.
 export default function App() {
   const [mapImage, setMapImage] = useState(FALLBACK_MAP)
+  const [mapSize, setMapSize] = useState({ width: 8192, height: 8192 })
+  const [layers, setLayers] = useState([])
+  const [selected, setSelected] = useState(null)
   const [panelOpen, setPanelOpen] = useState(false)
-  // True visible height (mobile-safe) so the map fills the screen exactly.
-  const [vpH, setVpH] = useState(() => (typeof window !== 'undefined' ? window.innerHeight : 0))
+  const [scale, setScale] = useState(1)
+  // Visible viewport size (mobile-safe) so the map fills the screen exactly.
+  const [vp, setVp] = useState(() => ({
+    w: typeof window !== 'undefined' ? window.innerWidth : 0,
+    h: typeof window !== 'undefined' ? window.innerHeight : 0,
+  }))
   const apiRef = useRef(null)
 
   useEffect(() => {
     let cancelled = false
     loadMapData().then((data) => {
-      if (!cancelled && data?.mapImage) setMapImage(data.mapImage)
+      if (cancelled || !data) return
+      if (data.mapImage) setMapImage(data.mapImage)
+      if (Number.isFinite(data.mapWidth) && Number.isFinite(data.mapHeight)) {
+        setMapSize({ width: data.mapWidth, height: data.mapHeight })
+      }
+      if (Array.isArray(data.layers)) setLayers(data.layers)
     })
     return () => {
       cancelled = true
@@ -28,7 +46,7 @@ export default function App() {
   }, [])
 
   useEffect(() => {
-    const onResize = () => setVpH(window.innerHeight)
+    const onResize = () => setVp({ w: window.innerWidth, h: window.innerHeight })
     window.addEventListener('resize', onResize)
     window.addEventListener('orientationchange', onResize)
     return () => {
@@ -37,8 +55,12 @@ export default function App() {
     }
   }, [])
 
+  // Square side that fits the viewport, so the square map is fully visible and
+  // its aspect ratio matches the marker coordinate space.
+  const side = useMemo(() => (vp.w && vp.h ? Math.min(vp.w, vp.h) : 0), [vp])
+
   return (
-    <div className="app-root bg-slate-950" style={vpH ? { height: `${vpH}px` } : undefined}>
+    <div className="app-root bg-slate-950" style={vp.h ? { height: `${vp.h}px` } : undefined}>
       <TransformWrapper
         ref={apiRef}
         minScale={1}
@@ -51,19 +73,83 @@ export default function App() {
         doubleClick={{ mode: 'zoomIn', step: 0.7 }}
         pinch={{ step: 5 }}
         panning={{ velocityDisabled: false }}
+        onTransformed={(ref) => setScale(ref.state.scale)}
       >
         {({ zoomIn, zoomOut, resetTransform }) => (
           <>
             <TransformComponent
               wrapperStyle={{ width: '100%', height: '100%' }}
-              contentStyle={{ width: '100%', height: '100%' }}
+              contentStyle={{
+                width: '100%',
+                height: '100%',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
             >
-              <img
-                src={mapImage}
-                alt="GTA map"
-                draggable={false}
-                style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }}
-              />
+              {/* Square map + marker canvas. Percentage coordinates inside this
+                  box map directly onto the native map pixel space. */}
+              <div
+                style={{
+                  position: 'relative',
+                  width: side ? `${side}px` : '100%',
+                  height: side ? `${side}px` : '100%',
+                }}
+              >
+                <img
+                  src={mapImage}
+                  alt="GTA map"
+                  draggable={false}
+                  style={{ width: '100%', height: '100%', display: 'block' }}
+                />
+
+                {layers.map((layer) =>
+                  (layer.items || []).map((item) => {
+                    const left = (item.x / mapSize.width) * 100
+                    const top = (item.y / mapSize.height) * 100
+                    const isSelected = selected && selected.item.id === item.id
+                    return (
+                      <button
+                        key={item.id}
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          setSelected({ item, layer })
+                        }}
+                        title={item.name}
+                        aria-label={item.name}
+                        style={{
+                          position: 'absolute',
+                          left: `${left}%`,
+                          top: `${top}%`,
+                          // Counter-scale so pins stay a constant on-screen size.
+                          transform: `translate(-50%, -50%) scale(${1 / scale})`,
+                          transformOrigin: 'center',
+                          zIndex: isSelected ? 900 : 800,
+                          cursor: 'pointer',
+                          background: 'transparent',
+                          border: 'none',
+                          padding: 0,
+                          lineHeight: 0,
+                        }}
+                      >
+                        <span
+                          style={{
+                            display: 'block',
+                            width: 18,
+                            height: 18,
+                            borderRadius: '50%',
+                            background: layer.color || '#22d3ee',
+                            border: '2px solid rgba(255,255,255,0.9)',
+                            boxShadow: isSelected
+                              ? `0 0 0 4px ${layer.color || '#22d3ee'}66`
+                              : '0 1px 4px rgba(0,0,0,0.6)',
+                          }}
+                        />
+                      </button>
+                    )
+                  })
+                )}
+              </div>
             </TransformComponent>
 
             {/* Toolbar */}
@@ -108,6 +194,34 @@ export default function App() {
               </button>
             </div>
 
+            {/* Selected marker info card */}
+            {selected && (
+              <div className="absolute bottom-4 right-3 z-[1000] w-64 max-w-[80vw] rounded-xl bg-slate-900/95 p-3 text-slate-100 shadow-2xl ring-1 ring-white/10 backdrop-blur">
+                <div className="mb-1 flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span
+                      className="inline-block h-3 w-3 rounded-full"
+                      style={{ background: selected.layer.color || '#22d3ee' }}
+                    />
+                    <span className="text-[10px] font-semibold uppercase tracking-widest text-slate-400">
+                      {selected.layer.label}
+                    </span>
+                  </div>
+                  <button
+                    onClick={() => setSelected(null)}
+                    aria-label="Close"
+                    className="rounded px-1.5 text-slate-400 hover:bg-white/10 hover:text-white"
+                  >
+                    ✕
+                  </button>
+                </div>
+                <div className="text-sm font-bold">{selected.item.name}</div>
+                {selected.item.note && (
+                  <p className="mt-1 text-xs text-slate-400">{selected.item.note}</p>
+                )}
+              </div>
+            )}
+
             {/* Drawer */}
             {panelOpen && (
               <div onClick={() => setPanelOpen(false)} className="fixed inset-0 z-[1000] bg-black/50" />
@@ -133,9 +247,33 @@ export default function App() {
                 </button>
               </div>
               <p className="mb-3 text-xs text-slate-400">
-                Pinch, scroll, or use the + / − buttons to zoom. Drag to pan. The map stays inside
-                the screen.
+                Pinch, scroll, or use the + / − buttons to zoom. Drag to pan. Tap a marker for
+                details.
               </p>
+
+              {/* Layer legend */}
+              {layers.length > 0 && (
+                <div className="mb-3">
+                  <div className="mb-1 text-[10px] font-semibold uppercase tracking-widest text-slate-500">
+                    Layers
+                  </div>
+                  <ul className="space-y-1">
+                    {layers.map((layer) => (
+                      <li key={layer.id} className="flex items-center gap-2 text-xs">
+                        <span
+                          className="inline-block h-3 w-3 rounded-full"
+                          style={{ background: layer.color || '#22d3ee' }}
+                        />
+                        <span className="text-slate-200">{layer.label}</span>
+                        <span className="ml-auto text-slate-500">
+                          {(layer.items || []).length}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
               <AuthBar />
             </aside>
           </>
