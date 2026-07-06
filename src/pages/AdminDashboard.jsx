@@ -93,6 +93,12 @@ export default function AdminDashboard() {
     setStatus('Pin placed. Remember to Save map.')
   }
 
+  // Live-update an item's position while it's being dragged on the map.
+  const moveItemTo = (id, x, y) => {
+    setConfig((prev) => moveItem(prev, id, x, y))
+    setStatus('Marker moved. Remember to Save map.')
+  }
+
   if (REQUIRE_ADMIN && loading) {
     return <Centered>Checking sign-in…</Centered>
   }
@@ -587,7 +593,12 @@ export default function AdminDashboard() {
 
       {/* Map */}
       <div className="relative flex-1 min-h-0">
-        <MapCanvas config={config} placingItemId={placingItemId} onPlace={placeItemAt} />
+        <MapCanvas
+          config={config}
+          placingItemId={placingItemId}
+          onPlace={placeItemAt}
+          onMoveItem={moveItemTo}
+        />
         {placingItemId && (
           <div className="pointer-events-none absolute left-1/2 top-3 z-[1000] -translate-x-1/2 rounded-full bg-cyan-500 px-4 py-1.5 text-xs font-bold text-slate-950 shadow-lg">
             Click the map to place this marker
@@ -600,13 +611,16 @@ export default function AdminDashboard() {
 
 // Interactive map for the editor. Uses the SAME renderer as the public map
 // (react-zoom-pan-pinch + percentage-positioned dots) so the two stay in sync.
-// Click-to-place is a direct calculation from the click position within the
-// rendered image box — no projection math, works at any zoom/pan.
-function MapCanvas({ config, placingItemId, onPlace }) {
+// Click-to-place and drag-to-reposition are both direct calculations from the
+// pointer position within the rendered image box — no projection math, and
+// correct at any zoom/pan because getBoundingClientRect reflects the transform.
+function MapCanvas({ config, placingItemId, onPlace, onMoveItem }) {
   const { mapImage, mapWidth, mapHeight, layers } = config
   const wrapRef = useRef(null)
+  const mapBoxRef = useRef(null) // the disp-sized image box; drags map into it
   const [box, setBox] = useState({ w: 0, h: 0 })
   const [scale, setScale] = useState(1)
+  const [dragId, setDragId] = useState(null)
 
   // Track the panel's pixel size so we can fit the map to its aspect ratio.
   useEffect(() => {
@@ -619,6 +633,32 @@ function MapCanvas({ config, placingItemId, onPlace }) {
     ro.observe(el)
     return () => ro.disconnect()
   }, [])
+
+  // While a marker is being dragged, follow the pointer globally (so the drag
+  // continues even if the cursor leaves the dot) and commit the new position.
+  useEffect(() => {
+    if (!dragId) return
+    const toCoords = (clientX, clientY) => {
+      const rect = mapBoxRef.current?.getBoundingClientRect()
+      if (!rect || !rect.width || !rect.height) return null
+      const fx = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width))
+      const fy = Math.min(1, Math.max(0, (clientY - rect.top) / rect.height))
+      return { x: Math.round(fx * mapWidth), y: Math.round(fy * mapHeight) }
+    }
+    const onMove = (ev) => {
+      const c = toCoords(ev.clientX, ev.clientY)
+      if (c) onMoveItem(dragId, c.x, c.y)
+    }
+    const onUp = () => setDragId(null)
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
+    window.addEventListener('pointercancel', onUp)
+    return () => {
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+      window.removeEventListener('pointercancel', onUp)
+    }
+  }, [dragId, mapWidth, mapHeight, onMoveItem])
 
   // Contain-fit the map's real aspect ratio inside the panel.
   const disp = useMemo(() => {
@@ -637,6 +677,17 @@ function MapCanvas({ config, placingItemId, onPlace }) {
     onPlace(Math.round(fx * mapWidth), Math.round(fy * mapHeight))
   }
 
+  // Start dragging an existing marker. stopPropagation on the down events keeps
+  // react-zoom-pan-pinch from panning the map at the same time.
+  const startDrag = (id) => (e) => {
+    if (placingItemId) return // placement mode: let the click fall through to place
+    e.stopPropagation()
+    setDragId(id)
+  }
+  const blockPan = (e) => {
+    if (!placingItemId) e.stopPropagation()
+  }
+
   return (
     <div ref={wrapRef} className="absolute inset-0">
       {mapImage && disp.w ? (
@@ -649,6 +700,9 @@ function MapCanvas({ config, placingItemId, onPlace }) {
           wheel={{ step: 0.15 }}
           doubleClick={{ mode: 'zoomIn', step: 0.7 }}
           pinch={{ step: 5 }}
+          // Suspend map panning while a marker is being dragged (belt-and-braces
+          // alongside stopPropagation, and the path that covers touch input).
+          panning={{ disabled: !!dragId }}
           onTransformed={(ref) => setScale(ref.state.scale)}
         >
           <TransformComponent
@@ -662,6 +716,7 @@ function MapCanvas({ config, placingItemId, onPlace }) {
             }}
           >
             <div
+              ref={mapBoxRef}
               onClick={handleClick}
               style={{
                 position: 'relative',
@@ -679,10 +734,14 @@ function MapCanvas({ config, placingItemId, onPlace }) {
               {layers.map((layer) =>
                 (layer.items || []).map((item) => {
                   const placing = item.id === placingItemId
+                  const dragging = item.id === dragId
                   return (
                     <span
                       key={item.id}
-                      title={`${item.name} (${layer.label})`}
+                      title={`${item.name} (${layer.label}) — drag to move`}
+                      onPointerDown={startDrag(item.id)}
+                      onMouseDown={blockPan}
+                      onTouchStart={blockPan}
                       style={{
                         position: 'absolute',
                         left: `${(item.x / mapWidth) * 100}%`,
@@ -695,8 +754,14 @@ function MapCanvas({ config, placingItemId, onPlace }) {
                         background: layer.color || '#22d3ee',
                         border: '2px solid rgba(255,255,255,0.9)',
                         opacity: placing ? 0.4 : 1,
-                        boxShadow: '0 1px 4px rgba(0,0,0,0.6)',
-                        pointerEvents: 'none',
+                        boxShadow: dragging
+                          ? '0 0 0 4px rgba(255,255,255,0.35)'
+                          : '0 1px 4px rgba(0,0,0,0.6)',
+                        // Draggable when idle; ignore pointer during placement so
+                        // clicks always fall through to place the new marker.
+                        pointerEvents: placingItemId ? 'none' : 'auto',
+                        cursor: 'grab',
+                        touchAction: 'none',
                       }}
                     />
                   )
