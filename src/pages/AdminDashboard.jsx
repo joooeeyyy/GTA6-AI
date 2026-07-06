@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
-import L from 'leaflet'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { TransformWrapper, TransformComponent } from 'react-zoom-pan-pinch'
 import { useAuth } from '../contexts/AuthContext.jsx'
 import { isAdmin } from '../config/admin.js'
 import {
@@ -57,20 +57,9 @@ export default function AdminDashboard() {
   const [aiPrompt, setAiPrompt] = useState('')
   const [aiBusy, setAiBusy] = useState(false)
 
-  const mapEl = useRef(null)
-  const mapRef = useRef(null)
-  const overlayRef = useRef(null)
-  const markerLayerRef = useRef(null)
-  const placingRef = useRef(null) // latest placingItemId for the map click handler
-
-  // Keep a ref in sync so the (once-bound) Leaflet click handler sees current value.
-  useEffect(() => {
-    placingRef.current = placingItemId
-  }, [placingItemId])
-
-  // Refresh from the gta6 node if it's reachable. The UI is already showing
-  // bundled data, so a slow/failed/missing backend never blocks the editor —
-  // each load is independent and tolerant of errors.
+  // Refresh from the gta6 node if it's reachable. The editor renders instantly
+  // from the empty scaffold, so a slow/failed backend never blocks it — each
+  // load is independent and tolerant of errors.
   useEffect(() => {
     if (!admin) return
     let cancelled = false
@@ -96,116 +85,13 @@ export default function AdminDashboard() {
     }
   }, [admin])
 
-  // Init Leaflet ONCE on mount. This must not depend on `config`: re-running it
-  // on every edit (e.g. adding a marker) would tear the map down via cleanup,
-  // and the separate overlay effect below only re-adds the base image when the
-  // image/dimensions change — so the map would go blank. Config is seeded
-  // synchronously from bundled data, so it's always present on first render.
-  useEffect(() => {
-    if (!config || mapRef.current || !mapEl.current) return
-    const map = L.map(mapEl.current, {
-      crs: L.CRS.Simple,
-      minZoom: -3,
-      maxZoom: 2,
-      zoomSnap: 0.25,
-      attributionControl: false,
-    })
-    markerLayerRef.current = L.layerGroup().addTo(map)
-    mapRef.current = map
-
-    // Click to place the currently-selected item.
-    map.on('click', (e) => {
-      const targetId = placingRef.current
-      if (!targetId) return
-      const p = map.project(e.latlng, map._gta6z ?? 5) // back to image pixels
-      const x = Math.round(p.x)
-      const y = Math.round(p.y)
-      setConfig((prev) => moveItem(prev, targetId, x, y))
-      setPlacingItemId(null)
-      setStatus('Pin placed. Remember to Save map.')
-    })
-
-    return () => {
-      map.remove()
-      mapRef.current = null
-      overlayRef.current = null
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-
-  // (Re)build overlay + bounds when dimensions/image change.
-  useEffect(() => {
-    const map = mapRef.current
-    if (!map || !config) return
-    const { mapWidth: w, mapHeight: h, mapImage, tiles } = config
-    // Nothing to draw until we have an image or a tile set (empty scaffold).
-    if (!mapImage && !tiles) return
-    const tileSize = tiles?.tileSize || 256
-    const z = tiles?.maxNativeZoom ?? Math.ceil(Math.log2(Math.max(w, h) / tileSize))
-    map._gta6z = z
-
-    const bounds = L.latLngBounds(map.unproject([0, 0], z), map.unproject([w, h], z))
-
-    if (overlayRef.current) overlayRef.current.remove()
-    const layer = tiles
-      ? L.tileLayer(tiles.url, {
-          tileSize,
-          maxNativeZoom: z,
-          maxZoom: z + 3,
-          bounds,
-          noWrap: true,
-        })
-      : L.imageOverlay(mapImage, bounds)
-    overlayRef.current = layer.addTo(map)
-    map.setMaxZoom(z + 3)
-
-    // Fit now, after layout settles (rAF), and once the image/tiles paint — so
-    // the map fills the container instead of rendering low on first mount.
-    const fit = () => {
-      map.invalidateSize()
-      map.setMinZoom(-10)
-      map.setMinZoom(map.getBoundsZoom(bounds))
-      map.fitBounds(bounds, { animate: false })
-      map.setMaxBounds(bounds.pad(0.25))
-    }
-    fit()
-    const raf = requestAnimationFrame(fit)
-    layer.once('load', fit)
-    return () => cancelAnimationFrame(raf)
-  }, [config?.mapImage, config?.mapWidth, config?.mapHeight, config?.tiles])
-
-  // Redraw markers when items change.
-  useEffect(() => {
-    const group = markerLayerRef.current
-    const map = mapRef.current
-    if (!group || !config || !map) return
-    group.clearLayers()
-    const z = map._gta6z ?? 5
-    const at = (x, y) => map.unproject([x, y], z)
-    config.layers.forEach((layer) => {
-      layer.items.forEach((item) => {
-        const placing = item.id === placingItemId
-        const marker = item.imageUrl
-          ? L.marker(at(item.x, item.y), {
-              icon: L.divIcon({
-                className: '',
-                html: `<div style="width:40px;height:40px;border-radius:9999px;border:3px solid ${layer.color};background-image:url('${item.imageUrl}');background-size:cover;background-position:center;box-shadow:0 1px 5px rgba(0,0,0,.6);opacity:${placing ? 0.4 : 1}"></div>`,
-                iconSize: [40, 40],
-                iconAnchor: [20, 20],
-              }),
-            })
-          : L.circleMarker(at(item.x, item.y), {
-              radius: 8,
-              color: layer.color,
-              weight: 2,
-              fillColor: layer.color,
-              fillOpacity: placing ? 0.2 : 0.85,
-            })
-        marker.bindTooltip(`${item.name} (${layer.label})`, { direction: 'top' })
-        marker.addTo(group)
-      })
-    })
-  }, [config, placingItemId])
+  // Place the currently-selected item at the given map-pixel coordinates.
+  const placeItemAt = (x, y) => {
+    if (!placingItemId) return
+    setConfig((prev) => moveItem(prev, placingItemId, x, y))
+    setPlacingItemId(null)
+    setStatus('Pin placed. Remember to Save map.')
+  }
 
   if (REQUIRE_ADMIN && loading) {
     return <Centered>Checking sign-in…</Centered>
@@ -327,8 +213,8 @@ export default function AdminDashboard() {
   }
 
   // Upload the MAIN map image to Firebase Storage, store its download URL, and
-  // auto-fill width/height from the image's natural pixel size — L.CRS.Simple
-  // needs these to match the image. Admins can still paste a URL instead.
+  // auto-fill width/height from the image's natural pixel size — the marker
+  // coordinate space is these dimensions. Admins can still paste a URL instead.
   const handleMapImageUpload = async (file) => {
     if (!file) return
     setUploadingMap(true)
@@ -701,13 +587,129 @@ export default function AdminDashboard() {
 
       {/* Map */}
       <div className="relative flex-1 min-h-0">
-        <div ref={mapEl} className="absolute inset-0" />
+        <MapCanvas config={config} placingItemId={placingItemId} onPlace={placeItemAt} />
         {placingItemId && (
           <div className="pointer-events-none absolute left-1/2 top-3 z-[1000] -translate-x-1/2 rounded-full bg-cyan-500 px-4 py-1.5 text-xs font-bold text-slate-950 shadow-lg">
             Click the map to place this marker
           </div>
         )}
       </div>
+    </div>
+  )
+}
+
+// Interactive map for the editor. Uses the SAME renderer as the public map
+// (react-zoom-pan-pinch + percentage-positioned dots) so the two stay in sync.
+// Click-to-place is a direct calculation from the click position within the
+// rendered image box — no projection math, works at any zoom/pan.
+function MapCanvas({ config, placingItemId, onPlace }) {
+  const { mapImage, mapWidth, mapHeight, layers } = config
+  const wrapRef = useRef(null)
+  const [box, setBox] = useState({ w: 0, h: 0 })
+  const [scale, setScale] = useState(1)
+
+  // Track the panel's pixel size so we can fit the map to its aspect ratio.
+  useEffect(() => {
+    const el = wrapRef.current
+    if (!el) return
+    const ro = new ResizeObserver((entries) => {
+      const r = entries[0].contentRect
+      setBox({ w: r.width, h: r.height })
+    })
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+
+  // Contain-fit the map's real aspect ratio inside the panel.
+  const disp = useMemo(() => {
+    if (!box.w || !box.h || !mapWidth || !mapHeight) return { w: 0, h: 0 }
+    const mapAr = mapWidth / mapHeight
+    const boxAr = box.w / box.h
+    return boxAr > mapAr ? { w: box.h * mapAr, h: box.h } : { w: box.w, h: box.w / mapAr }
+  }, [box, mapWidth, mapHeight])
+
+  const handleClick = (e) => {
+    if (!placingItemId) return
+    const rect = e.currentTarget.getBoundingClientRect()
+    const fx = (e.clientX - rect.left) / rect.width
+    const fy = (e.clientY - rect.top) / rect.height
+    if (fx < 0 || fx > 1 || fy < 0 || fy > 1) return
+    onPlace(Math.round(fx * mapWidth), Math.round(fy * mapHeight))
+  }
+
+  return (
+    <div ref={wrapRef} className="absolute inset-0">
+      {mapImage && disp.w ? (
+        <TransformWrapper
+          minScale={1}
+          maxScale={30}
+          centerOnInit
+          limitToBounds
+          centerZoomedOut
+          wheel={{ step: 0.15 }}
+          doubleClick={{ mode: 'zoomIn', step: 0.7 }}
+          pinch={{ step: 5 }}
+          onTransformed={(ref) => setScale(ref.state.scale)}
+        >
+          <TransformComponent
+            wrapperStyle={{ width: '100%', height: '100%' }}
+            contentStyle={{
+              width: '100%',
+              height: '100%',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <div
+              onClick={handleClick}
+              style={{
+                position: 'relative',
+                width: `${disp.w}px`,
+                height: `${disp.h}px`,
+                cursor: placingItemId ? 'crosshair' : 'grab',
+              }}
+            >
+              <img
+                src={mapImage}
+                alt="GTA map"
+                draggable={false}
+                style={{ width: '100%', height: '100%', display: 'block' }}
+              />
+              {layers.map((layer) =>
+                (layer.items || []).map((item) => {
+                  const placing = item.id === placingItemId
+                  return (
+                    <span
+                      key={item.id}
+                      title={`${item.name} (${layer.label})`}
+                      style={{
+                        position: 'absolute',
+                        left: `${(item.x / mapWidth) * 100}%`,
+                        top: `${(item.y / mapHeight) * 100}%`,
+                        transform: `translate(-50%, -50%) scale(${1 / scale})`,
+                        transformOrigin: 'center',
+                        width: 16,
+                        height: 16,
+                        borderRadius: '50%',
+                        background: layer.color || '#22d3ee',
+                        border: '2px solid rgba(255,255,255,0.9)',
+                        opacity: placing ? 0.4 : 1,
+                        boxShadow: '0 1px 4px rgba(0,0,0,0.6)',
+                        pointerEvents: 'none',
+                      }}
+                    />
+                  )
+                })
+              )}
+            </div>
+          </TransformComponent>
+        </TransformWrapper>
+      ) : (
+        <div className="flex h-full w-full items-center justify-center px-6 text-center text-sm text-slate-500">
+          {mapImage ? 'Sizing map…' : 'No map image yet — upload one in "Map image" above.'}
+        </div>
+      )}
     </div>
   )
 }

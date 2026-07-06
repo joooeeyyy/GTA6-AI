@@ -2,9 +2,6 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Leaflet core styles */
-@import 'leaflet/dist/leaflet.css';
-
 html,
 body,
 #root {
