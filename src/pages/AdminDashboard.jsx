@@ -93,7 +93,11 @@ export default function AdminDashboard() {
     }
   }, [admin])
 
-  // Init Leaflet once we have config.
+  // Init Leaflet ONCE on mount. This must not depend on `config`: re-running it
+  // on every edit (e.g. adding a marker) would tear the map down via cleanup,
+  // and the separate overlay effect below only re-adds the base image when the
+  // image/dimensions change — so the map would go blank. Config is seeded
+  // synchronously from bundled data, so it's always present on first render.
   useEffect(() => {
     if (!config || mapRef.current || !mapEl.current) return
     const map = L.map(mapEl.current, {
@@ -123,7 +127,8 @@ export default function AdminDashboard() {
       mapRef.current = null
       overlayRef.current = null
     }
-  }, [config])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   // (Re)build overlay + bounds when dimensions/image change.
   useEffect(() => {
