@@ -12,10 +12,13 @@ import { API } from '../config/api.js'
 import AuthBar from '../components/AuthBar.jsx'
 import { storage } from '../firebase.js'
 import { ref as storageRef, uploadBytes, getDownloadURL } from 'firebase/storage'
-import bundledMap from '../data/layers.json'
 import bundledMissions from '../data/missions.json'
 
 const clone = (o) => JSON.parse(JSON.stringify(o))
+
+// Empty scaffold used only until the real map loads from the Firestore gta6/map
+// node. The map data is NOT bundled — Firestore is the single source of truth.
+const EMPTY_MAP = { mapImage: '', mapWidth: 8837, mapHeight: 12432, tiles: null, layers: [] }
 
 const PALETTE = ['#22d3ee', '#f59e0b', '#a78bfa', '#34d399', '#f472b6', '#60a5fa', '#f87171']
 
@@ -40,10 +43,10 @@ export default function AdminDashboard() {
 
   // Initialise from bundled data so the editor renders instantly; the server
   // copy (if any) overlays it once loaded. Never blocks the UI on the network.
-  const [config, setConfig] = useState(() => clone(bundledMap))
+  const [config, setConfig] = useState(() => clone(EMPTY_MAP))
   const [missionsDoc, setMissionsDoc] = useState(bundledMissions)
   const [missionsText, setMissionsText] = useState(() => JSON.stringify(bundledMissions, null, 2))
-  const [selectedLayerId, setSelectedLayerId] = useState(() => bundledMap.layers[0]?.id || null)
+  const [selectedLayerId, setSelectedLayerId] = useState(null)
   const [placingItemId, setPlacingItemId] = useState(null)
   const [uploadingItemId, setUploadingItemId] = useState(null)
   const [uploadingMap, setUploadingMap] = useState(false)
@@ -135,6 +138,8 @@ export default function AdminDashboard() {
     const map = mapRef.current
     if (!map || !config) return
     const { mapWidth: w, mapHeight: h, mapImage, tiles } = config
+    // Nothing to draw until we have an image or a tile set (empty scaffold).
+    if (!mapImage && !tiles) return
     const tileSize = tiles?.tileSize || 256
     const z = tiles?.maxNativeZoom ?? Math.ceil(Math.log2(Math.max(w, h) / tileSize))
     map._gta6z = z

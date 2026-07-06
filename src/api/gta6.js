@@ -1,14 +1,16 @@
-// Client for the gta6 node on the MatrendBackEnd. Mirrors the MatrendAiMain
-// web-app pattern: hit the backend over relative `/api` paths (proxied to
-// Railway) and fall back to bundled data when the backend is unavailable, so
-// the map always renders.
+// Client for the gta6 data. The shared map (image + marker layers) is the
+// single source of truth in Firestore at `gta6/map` (see GTA6_NODE), read and
+// written directly with the Firebase client SDK — NOT from any bundled JSON.
+// Per-user progress and the mission KB still use the MatrendBackEnd REST API.
 import { API } from '../config/api'
-import bundledMap from '../data/layers.json'
+import { db, GTA6_NODE } from '../firebase.js'
+import { doc, getDoc, setDoc } from 'firebase/firestore'
 import bundledMissions from '../data/missions.json'
 
 // ---------------------------------------------------------------------------
-// Shared map data — GET /api/v1/gta6/map
+// Shared map data — Firestore doc gta6/map
 // ---------------------------------------------------------------------------
+const MAP_DOC = 'map'
 let mapCache = null
 let mapInflight = null
 
@@ -22,51 +24,41 @@ function isValidMap(data) {
   )
 }
 
-async function fetchMapFromApi() {
-  const res = await fetch(API.gta6.map)
-  if (!res.ok) throw new Error(`HTTP ${res.status}`)
-  const data = await res.json()
-  if (!isValidMap(data)) throw new Error('Malformed map response')
-  return data
-}
-
 /**
- * Load the shared gta6 map data. Returns the server copy when reachable,
- * otherwise the bundled layers.json so the app still works offline / pre-backend.
+ * Load the shared gta6 map data straight from the Firestore `gta6/map` node.
+ * Returns null (rather than any bundled fallback) if the doc is missing or
+ * unreachable — callers keep whatever they already have.
  */
 export async function loadMapData() {
   if (mapCache) return mapCache
   if (mapInflight) return mapInflight
 
   mapInflight = (async () => {
-    try {
-      mapCache = await fetchMapFromApi()
-    } catch (err) {
-      console.warn('[gta6] map API unavailable, using bundled data:', err.message)
-      mapCache = bundledMap
-    }
+    const snap = await getDoc(doc(db, GTA6_NODE, MAP_DOC))
+    if (!snap.exists()) throw new Error('gta6/map document does not exist')
+    const data = snap.data()
+    if (!isValidMap(data)) throw new Error('Malformed gta6/map document')
+    mapCache = data
     return mapCache
   })()
 
   try {
     return await mapInflight
+  } catch (err) {
+    console.warn('[gta6] could not load map from Firestore:', err.message)
+    return null
   } finally {
     mapInflight = null
   }
 }
 
 /**
- * Replace the shared gta6 map data (admin only). Returns true on success.
- * Updates the in-memory cache optimistically so the editor reflects the save.
+ * Replace the shared gta6 map data in Firestore (admin only). Returns true on
+ * success and updates the in-memory cache so the editor reflects the save.
  */
 export async function saveMapData(config) {
   try {
-    const res = await fetch(API.gta6.map, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(config),
-    })
-    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    await setDoc(doc(db, GTA6_NODE, MAP_DOC), config)
     mapCache = config
     return true
   } catch (err) {

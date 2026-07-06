@@ -13,12 +13,14 @@ const FALLBACK_MAP = '/gtav-map.svg'
 //
 // Markers (collectibles, missions, etc.) live INSIDE the TransformComponent so
 // they pan/zoom with the map. Each item carries map-space x/y coordinates; we
-// position it as a percentage of the map's native width/height. Because the map
-// is square, we render it into a square content box that fits the viewport, so
-// the percentage coordinates line up exactly with the rendered image.
+// position it as a percentage of the map's native width/height. We render the
+// map into a box sized to the map's real aspect ratio (contain-fit inside the
+// viewport), so those percentage coordinates line up exactly with the image.
 export default function App() {
   const [mapImage, setMapImage] = useState(FALLBACK_MAP)
-  const [mapSize, setMapSize] = useState({ width: 8192, height: 8192 })
+  // Defaults match the bundled fallback SVG (/gtav-map.svg) so it renders at the
+  // right aspect ratio before the Firestore map data loads.
+  const [mapSize, setMapSize] = useState({ width: 8837, height: 12432 })
   const [layers, setLayers] = useState([])
   const [selected, setSelected] = useState(null)
   const [panelOpen, setPanelOpen] = useState(false)
@@ -55,9 +57,17 @@ export default function App() {
     }
   }, [])
 
-  // Square side that fits the viewport, so the square map is fully visible and
-  // its aspect ratio matches the marker coordinate space.
-  const side = useMemo(() => (vp.w && vp.h ? Math.min(vp.w, vp.h) : 0), [vp])
+  // Displayed map box: the map's real aspect ratio, scaled to fit ("contain")
+  // inside the viewport. Marker percentage coordinates map onto this box, so
+  // they align with the rendered image regardless of the map's shape.
+  const disp = useMemo(() => {
+    if (!vp.w || !vp.h) return { w: 0, h: 0 }
+    const mapAr = mapSize.width / mapSize.height
+    const vpAr = vp.w / vp.h
+    return vpAr > mapAr
+      ? { w: vp.h * mapAr, h: vp.h } // viewport wider → fit to height
+      : { w: vp.w, h: vp.w / mapAr } // viewport taller → fit to width
+  }, [vp, mapSize])
 
   return (
     <div className="app-root bg-slate-950" style={vp.h ? { height: `${vp.h}px` } : undefined}>
@@ -87,13 +97,14 @@ export default function App() {
                 justifyContent: 'center',
               }}
             >
-              {/* Square map + marker canvas. Percentage coordinates inside this
-                  box map directly onto the native map pixel space. */}
+              {/* Map + marker canvas, sized to the map's real aspect ratio.
+                  Percentage coordinates inside this box map directly onto the
+                  native map pixel space. */}
               <div
                 style={{
                   position: 'relative',
-                  width: side ? `${side}px` : '100%',
-                  height: side ? `${side}px` : '100%',
+                  width: disp.w ? `${disp.w}px` : '100%',
+                  height: disp.h ? `${disp.h}px` : '100%',
                 }}
               >
                 <img
