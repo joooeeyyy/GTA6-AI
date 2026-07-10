@@ -6,6 +6,11 @@ import AuthBar from './components/AuthBar.jsx'
 
 const FALLBACK_MAP = '/gtav-map.svg'
 
+// Real-world meters represented by one native map pixel. The map is a static
+// image with no true geographic scale, so this is a calibration constant: set
+// it to show the route distance in meters/km, or leave null to show map units.
+const METERS_PER_PIXEL = null
+
 // Map screen powered by react-zoom-pan-pinch: smooth pinch/scroll/double-tap
 // zoom + drag pan, kept inside the viewport (limitToBounds) so it can never
 // leave the screen, and centered on load. The map image is the vector SVG, so
@@ -25,6 +30,13 @@ export default function App() {
   const [selected, setSelected] = useState(null)
   const [panelOpen, setPanelOpen] = useState(false)
   const [scale, setScale] = useState(1)
+  // User's location in native map-space coords ({ x, y }), or null if unset.
+  const [userLocation, setUserLocation] = useState(null)
+  // Route destination: { x, y, name, custom } or null. Set by tapping a marker
+  // or by dropping an arbitrary point in "set destination" mode.
+  const [destination, setDestination] = useState(null)
+  // Which point the next map tap sets: 'location', 'destination', or null.
+  const [tapMode, setTapMode] = useState(null)
   // Visible viewport size (mobile-safe) so the map fills the screen exactly.
   const [vp, setVp] = useState(() => ({
     w: typeof window !== 'undefined' ? window.innerWidth : 0,
@@ -69,6 +81,18 @@ export default function App() {
       : { w: vp.w, h: vp.w / mapAr } // viewport taller → fit to width
   }, [vp, mapSize])
 
+  // Straight-line route distance from the user to the destination, formatted in
+  // real units when METERS_PER_PIXEL is calibrated, otherwise in map units.
+  const routeDistance = useMemo(() => {
+    if (!userLocation || !destination) return null
+    const px = Math.hypot(destination.x - userLocation.x, destination.y - userLocation.y)
+    if (METERS_PER_PIXEL) {
+      const m = px * METERS_PER_PIXEL
+      return m >= 1000 ? `${(m / 1000).toFixed(2)} km` : `${Math.round(m)} m`
+    }
+    return `${Math.round(px).toLocaleString()} units`
+  }, [userLocation, destination])
+
   return (
     <div className="app-root bg-slate-950" style={vp.h ? { height: `${vp.h}px` } : undefined}>
       <TransformWrapper
@@ -101,10 +125,29 @@ export default function App() {
                   Percentage coordinates inside this box map directly onto the
                   native map pixel space. */}
               <div
+                onClick={(e) => {
+                  if (!tapMode) return
+                  // Convert the tap position into native map-space coords using
+                  // the rendered box (its rect already reflects the zoom scale).
+                  const rect = e.currentTarget.getBoundingClientRect()
+                  const fx = (e.clientX - rect.left) / rect.width
+                  const fy = (e.clientY - rect.top) / rect.height
+                  const point = {
+                    x: Math.round(fx * mapSize.width),
+                    y: Math.round(fy * mapSize.height),
+                  }
+                  if (tapMode === 'location') {
+                    setUserLocation(point)
+                  } else {
+                    setDestination({ ...point, name: 'Dropped pin', custom: true })
+                  }
+                  setTapMode(null)
+                }}
                 style={{
                   position: 'relative',
                   width: disp.w ? `${disp.w}px` : '100%',
                   height: disp.h ? `${disp.h}px` : '100%',
+                  cursor: tapMode ? 'crosshair' : 'default',
                 }}
               >
                 <img
@@ -113,6 +156,91 @@ export default function App() {
                   draggable={false}
                   style={{ width: '100%', height: '100%', display: 'block' }}
                 />
+
+                {/* Route line: user location → selected marker. Drawn in an SVG
+                    sized to the native map space so endpoints line up with the
+                    pins; non-scaling-stroke keeps it a constant on-screen width. */}
+                {userLocation && destination && (
+                  <svg
+                    viewBox={`0 0 ${mapSize.width} ${mapSize.height}`}
+                    preserveAspectRatio="none"
+                    style={{
+                      position: 'absolute',
+                      inset: 0,
+                      width: '100%',
+                      height: '100%',
+                      pointerEvents: 'none',
+                      zIndex: 700,
+                    }}
+                  >
+                    <line
+                      x1={userLocation.x}
+                      y1={userLocation.y}
+                      x2={destination.x}
+                      y2={destination.y}
+                      stroke="#38bdf8"
+                      strokeWidth={3}
+                      strokeLinecap="round"
+                      strokeDasharray="10 8"
+                      vectorEffect="non-scaling-stroke"
+                    />
+                  </svg>
+                )}
+
+                {/* Custom (dropped-pin) destination marker */}
+                {destination && destination.custom && (
+                  <div
+                    style={{
+                      position: 'absolute',
+                      left: `${(destination.x / mapSize.width) * 100}%`,
+                      top: `${(destination.y / mapSize.height) * 100}%`,
+                      transform: `translate(-50%, -50%) scale(${1 / scale})`,
+                      transformOrigin: 'center',
+                      zIndex: 850,
+                      pointerEvents: 'none',
+                    }}
+                  >
+                    <span
+                      style={{
+                        display: 'block',
+                        width: 18,
+                        height: 18,
+                        borderRadius: '50% 50% 50% 0',
+                        transform: 'rotate(45deg)',
+                        background: '#f472b6',
+                        border: '2px solid #fff',
+                        boxShadow: '0 1px 6px rgba(0,0,0,0.7)',
+                      }}
+                    />
+                  </div>
+                )}
+
+                {/* User location pin */}
+                {userLocation && (
+                  <div
+                    style={{
+                      position: 'absolute',
+                      left: `${(userLocation.x / mapSize.width) * 100}%`,
+                      top: `${(userLocation.y / mapSize.height) * 100}%`,
+                      transform: `translate(-50%, -50%) scale(${1 / scale})`,
+                      transformOrigin: 'center',
+                      zIndex: 850,
+                      pointerEvents: 'none',
+                    }}
+                  >
+                    <span
+                      style={{
+                        display: 'block',
+                        width: 20,
+                        height: 20,
+                        borderRadius: '50%',
+                        background: '#38bdf8',
+                        border: '3px solid #fff',
+                        boxShadow: '0 0 0 5px rgba(56,189,248,0.35), 0 1px 6px rgba(0,0,0,0.7)',
+                      }}
+                    />
+                  </div>
+                )}
 
                 {layers.map((layer) =>
                   (layer.items || []).map((item) => {
@@ -125,6 +253,7 @@ export default function App() {
                         onClick={(e) => {
                           e.stopPropagation()
                           setSelected({ item, layer })
+                          setDestination({ x: item.x, y: item.y, name: item.name, custom: false })
                         }}
                         title={item.name}
                         aria-label={item.name}
@@ -291,8 +420,57 @@ export default function App() {
         )}
       </TransformWrapper>
 
+      {/* Tap-mode hint banner */}
+      {tapMode && (
+        <div className="pointer-events-none absolute inset-x-0 top-14 z-[1000] flex justify-center">
+          <div className="pointer-events-auto flex items-center gap-3 rounded-full bg-sky-500/95 px-4 py-2 text-xs font-bold text-white shadow-lg">
+            {tapMode === 'location'
+              ? 'Tap the map to set your location'
+              : 'Tap the map to drop a destination'}
+            <button
+              onClick={() => setTapMode(null)}
+              className="rounded-full bg-white/20 px-2 py-0.5 hover:bg-white/30"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Route toolbar: set destination + distance readout, shown once a
+          location is set. Sits above the zoom controls on the left. */}
+      {userLocation && (
+        <div className="absolute bottom-40 left-3 z-[1000] flex flex-col gap-1.5">
+          <button
+            onClick={() => setTapMode('destination')}
+            className="rounded-lg bg-slate-900/90 px-3 py-1.5 text-xs font-bold text-pink-300 shadow-lg ring-1 ring-white/15 backdrop-blur hover:bg-slate-800"
+          >
+            📍 Drop destination
+          </button>
+          {routeDistance && (
+            <div className="flex items-center justify-between gap-2 rounded-lg bg-slate-900/90 px-3 py-1.5 text-xs text-slate-100 shadow-lg ring-1 ring-white/15 backdrop-blur">
+              <span>
+                <span className="font-bold text-sky-300">{routeDistance}</span>
+                <span className="ml-1 text-slate-400">→ {destination.name}</span>
+              </span>
+              <button
+                onClick={() => setDestination(null)}
+                aria-label="Clear route"
+                className="rounded px-1 text-slate-400 hover:bg-white/10 hover:text-white"
+              >
+                ✕
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* AI map guide */}
-      <AssistantChat currentLocation={null} onDirective={() => {}} onRequestSetLocation={() => {}} />
+      <AssistantChat
+        currentLocation={userLocation}
+        onDirective={() => {}}
+        onRequestSetLocation={() => setTapMode('location')}
+      />
     </div>
   )
 }
