@@ -1,11 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { TransformWrapper, TransformComponent } from 'react-zoom-pan-pinch'
-import { loadMapData } from './api/gta6.js'
+import { loadMapData, saveMapData } from './api/gta6.js'
 import AssistantChat from './components/AssistantChat.jsx'
 import AuthBar from './components/AuthBar.jsx'
 import { loadRoadNetwork, routeThrough, isRoadNetworkReady } from './lib/router.js'
 
 const FALLBACK_MAP = '/gtav-map.svg'
+
+// Marker types offered in the add dialog → the layer each lands in (created on
+// demand if it doesn't exist yet).
+const MARKER_TYPES = [
+  { type: 'collectible', id: 'collectibles', label: 'Collectibles', color: '#22d3ee' },
+  { type: 'car', id: 'cars', label: 'Cars', color: '#f59e0b' },
+  { type: 'weapon', id: 'weapons', label: 'Weapons', color: '#ef4444' },
+]
 
 // Real-world meters represented by one native map pixel. The map is a static
 // image with no true geographic scale, so this is a calibration constant: set
@@ -54,8 +62,18 @@ export default function App() {
   // Route destination: { x, y, name, custom } or null. Set by tapping a marker
   // or by dropping an arbitrary point in "set destination" mode.
   const [destination, setDestination] = useState(null)
-  // Which point the next map tap sets: 'location', 'destination', or null.
+  // Which point the next map tap sets: 'location', 'destination', 'add', or null.
   const [tapMode, setTapMode] = useState(null)
+  // Drawer marker-adding: which layer sections are expanded, the in-progress
+  // "add" input, and the pending placement (layer + name) awaiting a map tap.
+  const [expandedLayers, setExpandedLayers] = useState(() => new Set())
+  const [saving, setSaving] = useState(false)
+  // Details dialog for a marker being created after a map tap:
+  // { x, y, type, name, note } or null.
+  const [markerDialog, setMarkerDialog] = useState(null)
+  // Full loaded map doc (mapImage, size, tiles, layers) preserved so saves don't
+  // drop fields the editor doesn't surface.
+  const mapMetaRef = useRef(null)
   // AI-directed navigation from the guide (/api/chat `map` directive), resolved
   // from marker ids to coordinates: an ORDERED multi-stop route plus focus /
   // highlight emphasis. Distinct from the manual single-destination flow above.
@@ -77,6 +95,7 @@ export default function App() {
     let cancelled = false
     loadMapData().then((data) => {
       if (cancelled || !data) return
+      mapMetaRef.current = data
       if (data.mapImage) setMapImage(data.mapImage)
       if (Number.isFinite(data.mapWidth) && Number.isFinite(data.mapHeight)) {
         setMapSize({ width: data.mapWidth, height: data.mapHeight })
@@ -236,6 +255,73 @@ export default function App() {
     // it also reframes if the player sets their location after asking.
   }, [aiRoute, focusId, drawnPath])
 
+  // ---- Drawer: browse items & add markers ----
+  const singular = (label) => {
+    const s = (label || 'marker').trim().toLowerCase()
+    return s.endsWith('s') ? s.slice(0, -1) : s
+  }
+  const toggleLayer = useCallback((id) => {
+    setExpandedLayers((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }, [])
+  // Fly to a marker and select it (from the drawer list).
+  const focusItem = useCallback((item, layer) => {
+    setSelected({ item, layer })
+    setPanelOpen(false)
+    const el = document.getElementById(`marker-${item.id}`)
+    if (el && apiRef.current) requestAnimationFrame(() => apiRef.current.zoomToElement(el, 6, 600))
+  }, [])
+  // Persist the current layers to the shared gta6 node (best-effort), preserving
+  // any fields the editor doesn't surface (tiles, etc.).
+  const persistLayers = useCallback(
+    async (updated) => {
+      setSaving(true)
+      try {
+        await saveMapData({
+          ...(mapMetaRef.current || {}),
+          mapImage,
+          mapWidth: mapSize.width,
+          mapHeight: mapSize.height,
+          layers: updated,
+        })
+      } finally {
+        setSaving(false)
+      }
+    },
+    [mapImage, mapSize],
+  )
+  // Start adding a marker: close the drawer and arm the next map tap to drop the
+  // point (which then opens the details dialog).
+  const beginAddMarker = useCallback(() => {
+    setPanelOpen(false)
+    setTapMode('add')
+  }, [])
+  // Commit the details dialog: create the marker in the type's layer (creating
+  // the layer if needed), select it, and persist.
+  const saveMarker = useCallback(() => {
+    if (!markerDialog) return
+    const def = MARKER_TYPES.find((t) => t.type === markerDialog.type) || MARKER_TYPES[0]
+    const newItem = {
+      id: `itm-${Date.now().toString(36)}-${Math.floor(Math.random() * 1e4)}`,
+      name: markerDialog.name.trim() || `New ${def.type}`,
+      note: markerDialog.note.trim(),
+      x: markerDialog.x,
+      y: markerDialog.y,
+    }
+    const updated = layers.some((l) => l.id === def.id)
+      ? layers.map((l) => (l.id === def.id ? { ...l, items: [...(l.items || []), newItem] } : l))
+      : [...layers, { id: def.id, label: def.label, color: def.color, items: [newItem] }]
+    setLayers(updated)
+    const finalLayer = updated.find((l) => l.id === def.id)
+    setSelected(finalLayer ? { item: newItem, layer: finalLayer } : null)
+    setMarkerDialog(null)
+    persistLayers(updated)
+  }, [markerDialog, layers, persistLayers])
+
   return (
     <div className="app-root bg-slate-950" style={vp.h ? { height: `${vp.h}px` } : undefined}>
       <TransformWrapper
@@ -281,7 +367,10 @@ export default function App() {
                   }
                   if (tapMode === 'location') {
                     setUserLocation(point)
-                  } else {
+                  } else if (tapMode === 'add') {
+                    // Drop the point, then collect details in the dialog.
+                    setMarkerDialog({ x: point.x, y: point.y, type: 'collectible', name: '', note: '' })
+                  } else if (tapMode === 'destination') {
                     setDestination({ ...point, name: 'Dropped pin', custom: true })
                   }
                   setTapMode(null)
@@ -664,25 +753,66 @@ export default function App() {
                 details.
               </p>
 
-              {/* Layer legend */}
+              {/* Add marker: pick a point on the map, then fill the dialog. */}
+              <button
+                onClick={beginAddMarker}
+                className="mb-3 w-full rounded-lg bg-gradient-to-r from-cyan-500 to-fuchsia-600 px-3 py-2 text-xs font-bold text-white shadow ring-1 ring-white/15 hover:brightness-110"
+              >
+                ➕ Add marker to map
+              </button>
+
+              {/* Layers: expand to see item names + count. */}
               {layers.length > 0 && (
                 <div className="mb-3">
-                  <div className="mb-1 text-[10px] font-semibold uppercase tracking-widest text-slate-500">
+                  <div className="mb-1 flex items-center gap-2 text-[10px] font-semibold uppercase tracking-widest text-slate-500">
                     Layers
+                    {saving && <span className="text-cyan-400 normal-case">saving…</span>}
                   </div>
-                  <ul className="space-y-1">
-                    {layers.map((layer) => (
-                      <li key={layer.id} className="flex items-center gap-2 text-xs">
-                        <span
-                          className="inline-block h-3 w-3 rounded-full"
-                          style={{ background: layer.color || '#22d3ee' }}
-                        />
-                        <span className="text-slate-200">{layer.label}</span>
-                        <span className="ml-auto text-slate-500">
-                          {(layer.items || []).length}
-                        </span>
-                      </li>
-                    ))}
+                  <ul className="space-y-2">
+                    {layers.map((layer) => {
+                      const items = layer.items || []
+                      const expanded = expandedLayers.has(layer.id)
+                      return (
+                        <li key={layer.id} className="overflow-hidden rounded-lg bg-slate-800/50 ring-1 ring-white/10">
+                          <button
+                            onClick={() => toggleLayer(layer.id)}
+                            className="flex w-full items-center gap-2 px-2.5 py-2 text-xs hover:bg-white/5"
+                          >
+                            <span
+                              className="inline-block h-3 w-3 shrink-0 rounded-full"
+                              style={{ background: layer.color || '#22d3ee' }}
+                            />
+                            <span className="truncate font-semibold text-slate-100">{layer.label}</span>
+                            <span className="ml-auto shrink-0 rounded-full bg-slate-700 px-1.5 text-[10px] font-bold text-slate-300">
+                              {items.length}
+                            </span>
+                            <span className="shrink-0 text-slate-500">{expanded ? '▾' : '▸'}</span>
+                          </button>
+
+                          {expanded && (
+                            <div className="px-2.5 pb-2.5">
+                              {items.length > 0 ? (
+                                <ul className="mb-2 max-h-52 space-y-0.5 overflow-y-auto">
+                                  {items.map((it) => (
+                                    <li key={it.id}>
+                                      <button
+                                        onClick={() => focusItem(it, layer)}
+                                        className="block w-full truncate rounded px-1.5 py-1 text-left text-[11px] text-slate-300 hover:bg-white/10 hover:text-white"
+                                        title={it.name}
+                                      >
+                                        {it.name}
+                                      </button>
+                                    </li>
+                                  ))}
+                                </ul>
+                              ) : (
+                                <p className="px-1.5 text-[11px] text-slate-500">No {singular(layer.label)}s yet.</p>
+                              )}
+                            </div>
+                          )}
+                        </li>
+                      )
+                    })}
                   </ul>
                 </div>
               )}
@@ -699,7 +829,9 @@ export default function App() {
           <div className="pointer-events-auto flex items-center gap-3 rounded-full bg-sky-500/95 px-4 py-2 text-xs font-bold text-white shadow-lg">
             {tapMode === 'location'
               ? 'Tap the map to set your location'
-              : 'Tap the map to drop a destination'}
+              : tapMode === 'add'
+                ? 'Tap the map to place the new marker'
+                : 'Tap the map to drop a destination'}
             <button
               onClick={() => setTapMode(null)}
               className="rounded-full bg-white/20 px-2 py-0.5 hover:bg-white/30"
@@ -756,6 +888,77 @@ export default function App() {
             >
               Clear
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* New-marker details dialog (opens after placing the point). */}
+      {markerDialog && (
+        <div className="fixed inset-0 z-[1200] flex items-center justify-center bg-black/60 p-4">
+          <div className="w-full max-w-sm rounded-2xl bg-slate-900 p-4 text-slate-100 shadow-2xl ring-1 ring-white/10">
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="text-sm font-black">Add a marker</h2>
+              <button
+                onClick={() => setMarkerDialog(null)}
+                aria-label="Cancel"
+                className="rounded px-1.5 text-slate-400 hover:bg-white/10 hover:text-white"
+              >
+                ✕
+              </button>
+            </div>
+
+            <label className="mb-1 block text-[10px] font-semibold uppercase tracking-widest text-slate-500">
+              Type
+            </label>
+            <select
+              value={markerDialog.type}
+              onChange={(e) => setMarkerDialog((d) => ({ ...d, type: e.target.value }))}
+              className="mb-3 w-full rounded-lg border border-white/10 bg-slate-800 px-3 py-2 text-sm focus:border-cyan-400 focus:outline-none"
+            >
+              {MARKER_TYPES.map((t) => (
+                <option key={t.type} value={t.type}>
+                  {t.type.charAt(0).toUpperCase() + t.type.slice(1)}
+                </option>
+              ))}
+            </select>
+
+            <label className="mb-1 block text-[10px] font-semibold uppercase tracking-widest text-slate-500">
+              Name
+            </label>
+            <input
+              autoFocus
+              value={markerDialog.name}
+              onChange={(e) => setMarkerDialog((d) => ({ ...d, name: e.target.value }))}
+              onKeyDown={(e) => e.key === 'Enter' && saveMarker()}
+              placeholder="e.g. Playing Card #7"
+              className="mb-3 w-full rounded-lg border border-white/10 bg-slate-800 px-3 py-2 text-sm placeholder:text-slate-500 focus:border-cyan-400 focus:outline-none"
+            />
+
+            <label className="mb-1 block text-[10px] font-semibold uppercase tracking-widest text-slate-500">
+              Note <span className="normal-case text-slate-600">(optional)</span>
+            </label>
+            <input
+              value={markerDialog.note}
+              onChange={(e) => setMarkerDialog((d) => ({ ...d, note: e.target.value }))}
+              onKeyDown={(e) => e.key === 'Enter' && saveMarker()}
+              placeholder="e.g. On the rooftop bar"
+              className="mb-4 w-full rounded-lg border border-white/10 bg-slate-800 px-3 py-2 text-sm placeholder:text-slate-500 focus:border-cyan-400 focus:outline-none"
+            />
+
+            <div className="flex gap-2">
+              <button
+                onClick={saveMarker}
+                className="flex-1 rounded-lg bg-cyan-500 px-3 py-2 text-sm font-bold text-white hover:bg-cyan-400"
+              >
+                Save marker
+              </button>
+              <button
+                onClick={() => setMarkerDialog(null)}
+                className="rounded-lg bg-slate-700 px-3 py-2 text-sm font-bold text-slate-300 hover:bg-slate-600"
+              >
+                Cancel
+              </button>
+            </div>
           </div>
         </div>
       )}
