@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "build:roads": "node scripts/build-road-graph.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "latest",
@@ -14,7 +15,8 @@
     "leaflet": "^1.9.4",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "react-zoom-pan-pinch": "^4.0.3"
+    "react-zoom-pan-pinch": "^4.0.3",
+    "sharp": "^0.35.3"
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^4.3.1",

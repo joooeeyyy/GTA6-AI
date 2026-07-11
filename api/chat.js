@@ -1,6 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk'
-import layers from '../src/data/layers.json' with { type: 'json' }
-import missions from '../src/data/missions.json' with { type: 'json' }
+import bundledLayers from '../src/data/layers.json' with { type: 'json' }
+import bundledMissions from '../src/data/missions.json' with { type: 'json' }
 
 // Reads ANTHROPIC_API_KEY from the environment (set it in Vercel / .env — never
 // expose it to the browser, i.e. do NOT prefix it with VITE_).
@@ -10,6 +10,52 @@ const client = new Anthropic()
 // you may prefer 'claude-haiku-4-5' (cheapest) or 'claude-sonnet-4-6'. That's
 // your call — swap the string here.
 const MODEL = 'claude-opus-4-8'
+
+// Live gta6 node (same backend the frontend + /admin talk to). Fetching the
+// current map + missions per request means edits made in /admin train the
+// assistant immediately — no redeploy. The bundled JSON is a per-source
+// fallback so a partial backend outage still serves the rest live.
+const BACKEND_BASE = process.env.GTA6_BACKEND_URL || 'https://backendmatrend-production.up.railway.app'
+const LIVE_TTL_MS = 60_000 // brief cache to bound latency/cost across warm invocations
+
+let liveCache = { at: 0, mapDoc: null, missionsDoc: null }
+
+async function fetchJson(path) {
+  const res = await fetch(`${BACKEND_BASE}${path}`)
+  if (!res.ok) throw new Error(`HTTP ${res.status}`)
+  return res.json()
+}
+
+// Resolve the location data + mission KB the assistant reasons over, preferring
+// live gta6-node data and falling back to the bundled JSON per source.
+async function loadContext() {
+  const now = Date.now()
+  if (liveCache.mapDoc && now - liveCache.at < LIVE_TTL_MS) {
+    return { layers: liveCache.mapDoc, missions: liveCache.missionsDoc }
+  }
+
+  let mapDoc = null
+  let missionsDoc = null
+  try {
+    const map = await fetchJson('/api/v1/gta6/map')
+    if (map && Array.isArray(map.layers)) mapDoc = map
+  } catch (err) {
+    console.warn('[chat] live map fetch failed, using bundled:', err.message)
+  }
+  try {
+    const m = await fetchJson('/api/v1/gta6/missions')
+    if (m && Array.isArray(m.missions)) missionsDoc = m
+  } catch (err) {
+    console.warn('[chat] live missions fetch failed, using bundled:', err.message)
+  }
+
+  const resolved = {
+    layers: mapDoc || bundledLayers,
+    missions: missionsDoc || bundledMissions,
+  }
+  liveCache = { at: now, mapDoc: resolved.layers, missionsDoc: resolved.missions }
+  return resolved
+}
 
 // Structured output: prose answer + map directives the frontend draws.
 // `route` is an ordered list of item ids forming a path; `focus` is one id to
@@ -41,7 +87,7 @@ const SCHEMA = {
   additionalProperties: false,
 }
 
-function buildSystemPrompt({ currentLocation } = {}) {
+function buildSystemPrompt({ currentLocation, layers, missions } = {}) {
   const hasLoc = currentLocation && Number.isFinite(currentLocation.x) && Number.isFinite(currentLocation.y)
   return [
     'You are the in-game guide assistant for an UNOFFICIAL, fan-made GTA 6 interactive map.',
@@ -122,6 +168,8 @@ export default async function handler(req, res) {
       return res.status(400).json({ error: 'Conversation must start with a user message.' })
     }
 
+    const { layers, missions } = await loadContext()
+
     const response = await client.messages.create({
       model: MODEL,
       max_tokens: 1024,
@@ -130,7 +178,7 @@ export default async function handler(req, res) {
         effort: 'low', // latency-sensitive lookup → low effort
         format: { type: 'json_schema', schema: SCHEMA },
       },
-      system: buildSystemPrompt({ currentLocation }),
+      system: buildSystemPrompt({ currentLocation, layers, missions }),
       messages,
     })
 

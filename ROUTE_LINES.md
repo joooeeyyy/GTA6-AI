@@ -1,13 +1,15 @@
 # Route Lines & Location
 
-Draw a straight line from the user's location on the map to any destination —
-either an existing marker or an arbitrary dropped pin — with a live distance
-readout. Implemented entirely in `src/App.jsx`.
+Draw a route from the user's location on the map to any destination — either an
+existing marker or an arbitrary dropped pin — with a live distance readout. The
+line **follows roads** once the road network loads (endpoints snap to the nearest
+road), falling back to a straight segment otherwise. Implemented in `src/App.jsx`
+with routing in `src/lib/router.js`.
 
 ## What it does
 
 - **Set your location** — a point on the map representing where you are.
-- **Route line** — a dashed blue line from your location to a destination.
+- **Route line** — a dashed blue line from your location to a destination, following roads when available.
 - **Destination** — either:
   - a **marker** you tap (missions, collectibles, etc.), or
   - an **arbitrary point** you drop anywhere on the map ("Drop destination").
@@ -57,14 +59,9 @@ on-screen thickness regardless of zoom. Pins use `scale(1 / scale)` for the same
 constant-size effect.
 
 ### Distance
-`routeDistance` is the Euclidean distance between the two points:
-
-```js
-const px = Math.hypot(destination.x - userLocation.x, destination.y - userLocation.y)
-```
-
-This is a **straight geometric line**, not a road-following route — the map is a
-static image with no routing graph.
+`routeDistance` is the length of `manualPath` (summed segment lengths). When the
+path follows roads this is the **road distance**; before the network loads it is
+the straight-line distance between the two points.
 
 ## Calibrating real-world units
 
@@ -82,6 +79,26 @@ divide the real length by it. When set, the readout auto-formats as `m` under
 
 ## Extending
 
-- **Multi-stop routes** — make `destination` an array and render a `<polyline>`.
+- **Multi-stop routes** — ✅ done for AI routes (see `route follows roads` below).
 - **Persist location** — save `userLocation` to `localStorage` or Firestore.
-- **Follow roads** — requires a routing graph / navmesh, not available for a static image.
+- **Follow roads** — ✅ done. The road network is extracted from the vector map
+  (the `rgb(180,180,180)` road polygons in `public/gtav-map.svg`) into a binary
+  mask, and A* routes over it.
+
+## Route follows roads (AI directions)
+
+The straight-line above is for a manually dropped destination. **AI-directed
+routes follow the actual road network:**
+
+- **Offline build:** `npm run build:roads` (`scripts/build-road-graph.mjs`)
+  parses the vector map, rasterizes the road-colored polygons to a binary mask,
+  dilates to bridge hairline gaps, and writes `public/roads.json` (bit-packed,
+  ~115 KB) with the map-space transform. Re-run whenever the base map changes.
+  Pass two `x,y x,y` args to render a verification overlay to `/tmp/route.png`.
+- **Client:** `src/lib/router.js` loads the mask, snaps each waypoint to the
+  nearest road, and runs A* (8-connected) between consecutive stops, simplifying
+  with Ramer–Douglas–Peucker. A leg that can't be routed falls back to a straight
+  segment so the path is never broken.
+- **`src/App.jsx`:** `drawnPath` is the road-following polyline (falls back to the
+  straight waypoint path until `roads.json` loads); the route line, distance
+  readout, and auto-fit framing all use it.

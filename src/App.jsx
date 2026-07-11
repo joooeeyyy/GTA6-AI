@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { TransformWrapper, TransformComponent } from 'react-zoom-pan-pinch'
 import { loadMapData } from './api/gta6.js'
 import AssistantChat from './components/AssistantChat.jsx'
 import AuthBar from './components/AuthBar.jsx'
+import { loadRoadNetwork, routeThrough, isRoadNetworkReady } from './lib/router.js'
 
 const FALLBACK_MAP = '/gtav-map.svg'
 
@@ -10,6 +11,24 @@ const FALLBACK_MAP = '/gtav-map.svg'
 // image with no true geographic scale, so this is a calibration constant: set
 // it to show the route distance in meters/km, or leave null to show map units.
 const METERS_PER_PIXEL = null
+
+// Format a pixel distance in real units when calibrated, else in map units.
+function formatDistance(px) {
+  if (METERS_PER_PIXEL) {
+    const m = px * METERS_PER_PIXEL
+    return m >= 1000 ? `${(m / 1000).toFixed(2)} km` : `${Math.round(m)} m`
+  }
+  return `${Math.round(px).toLocaleString()} units`
+}
+
+// Total length of a polyline through an ordered list of {x, y} points.
+function pathLength(points) {
+  let px = 0
+  for (let i = 1; i < points.length; i++) {
+    px += Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y)
+  }
+  return px
+}
 
 // Map screen powered by react-zoom-pan-pinch: smooth pinch/scroll/double-tap
 // zoom + drag pan, kept inside the viewport (limitToBounds) so it can never
@@ -37,6 +56,16 @@ export default function App() {
   const [destination, setDestination] = useState(null)
   // Which point the next map tap sets: 'location', 'destination', or null.
   const [tapMode, setTapMode] = useState(null)
+  // AI-directed navigation from the guide (/api/chat `map` directive), resolved
+  // from marker ids to coordinates: an ORDERED multi-stop route plus focus /
+  // highlight emphasis. Distinct from the manual single-destination flow above.
+  const [aiRoute, setAiRoute] = useState([]) // [{ id, x, y, name, color }]
+  const [focusId, setFocusId] = useState('')
+  const [highlightIds, setHighlightIds] = useState(() => new Set())
+  const routeBoundsRef = useRef(null)
+  // True once the road network (public/roads.json) is loaded, so routes can
+  // follow roads instead of drawing straight lines.
+  const [netReady, setNetReady] = useState(isRoadNetworkReady())
   // Visible viewport size (mobile-safe) so the map fills the screen exactly.
   const [vp, setVp] = useState(() => ({
     w: typeof window !== 'undefined' ? window.innerWidth : 0,
@@ -53,6 +82,17 @@ export default function App() {
         setMapSize({ width: data.mapWidth, height: data.mapHeight })
       }
       if (Array.isArray(data.layers)) setLayers(data.layers)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  // Load the road network once so AI routes can follow roads.
+  useEffect(() => {
+    let cancelled = false
+    loadRoadNetwork().then((n) => {
+      if (!cancelled && n) setNetReady(true)
     })
     return () => {
       cancelled = true
@@ -81,17 +121,120 @@ export default function App() {
       : { w: vp.w, h: vp.w / mapAr } // viewport taller → fit to width
   }, [vp, mapSize])
 
-  // Straight-line route distance from the user to the destination, formatted in
-  // real units when METERS_PER_PIXEL is calibrated, otherwise in map units.
-  const routeDistance = useMemo(() => {
+  // Manual destination path: from the user to the dropped/tapped destination,
+  // following roads when the network is loaded (else a straight segment).
+  const manualPath = useMemo(() => {
     if (!userLocation || !destination) return null
-    const px = Math.hypot(destination.x - userLocation.x, destination.y - userLocation.y)
-    if (METERS_PER_PIXEL) {
-      const m = px * METERS_PER_PIXEL
-      return m >= 1000 ? `${(m / 1000).toFixed(2)} km` : `${Math.round(m)} m`
+    const pts = [
+      { x: userLocation.x, y: userLocation.y },
+      { x: destination.x, y: destination.y },
+    ]
+    return netReady ? routeThrough(pts) : pts
+  }, [userLocation, destination, netReady])
+
+  // Distance along the manual path (road distance when it follows roads).
+  const routeDistance = useMemo(
+    () => (manualPath && manualPath.length >= 2 ? formatDistance(pathLength(manualPath)) : null),
+    [manualPath],
+  )
+
+  // Fast id → { item, layer } lookup across all layers, for resolving the AI's
+  // route/focus/highlight ids into coordinates.
+  const itemsById = useMemo(() => {
+    const map = new Map()
+    for (const layer of layers) {
+      for (const item of layer.items || []) map.set(item.id, { item, layer })
     }
-    return `${Math.round(px).toLocaleString()} units`
-  }, [userLocation, destination])
+    return map
+  }, [layers])
+
+  // Clear any AI-directed navigation (used when the player takes over manually).
+  const clearAiNav = useCallback(() => {
+    setAiRoute([])
+    setFocusId('')
+    setHighlightIds(new Set())
+  }, [])
+
+  // Apply a `map` directive from the guide: resolve ids to coordinates, set the
+  // ordered route, focus and highlights. Ids not present in the data are
+  // dropped (the AI is told never to invent ids, but we stay defensive).
+  const applyDirective = useCallback(
+    (directive) => {
+      if (!directive) return
+      const route = (directive.route || [])
+        .map((id) => {
+          const entry = itemsById.get(id)
+          return entry
+            ? { id, x: entry.item.x, y: entry.item.y, name: entry.item.name, color: entry.layer.color }
+            : null
+        })
+        .filter(Boolean)
+
+      const hasFocus = directive.focus && itemsById.has(directive.focus)
+      const highlight = new Set((directive.highlight || []).filter((id) => itemsById.has(id)))
+      if (hasFocus) highlight.add(directive.focus) // the focus target is emphasized too
+
+      setAiRoute(route)
+      setFocusId(hasFocus ? directive.focus : '')
+      setHighlightIds(highlight)
+      // AI navigation supersedes a manually dropped destination so the map
+      // shows one coherent path at a time.
+      if (route.length || hasFocus) setSelected(null)
+      if (route.length || hasFocus) setDestination(null)
+    },
+    [itemsById],
+  )
+
+  // Points that make up the drawn AI path: from the player's location (when
+  // set) through each ordered stop.
+  const aiPathPoints = useMemo(
+    () => (aiRoute.length && userLocation ? [userLocation, ...aiRoute] : aiRoute),
+    [aiRoute, userLocation],
+  )
+
+  // The actually-drawn path: road-following when the network is loaded, else the
+  // straight waypoint path. Legs that can't be routed fall back to straight.
+  const drawnPath = useMemo(
+    () => (netReady && aiPathPoints.length >= 2 ? routeThrough(aiPathPoints) : aiPathPoints),
+    [aiPathPoints, netReady],
+  )
+
+  const aiRouteDistance = useMemo(
+    () => (drawnPath.length >= 2 ? formatDistance(pathLength(drawnPath)) : null),
+    [drawnPath],
+  )
+
+  // Bounding box (native map space) that frames the whole drawn path, padded a
+  // little. Rendered as an invisible element the zoom lib flies to fit.
+  const routeBounds = useMemo(() => {
+    if (!drawnPath.length) return null
+    const xs = drawnPath.map((p) => p.x)
+    const ys = drawnPath.map((p) => p.y)
+    const pad = Math.max(mapSize.width, mapSize.height) * 0.04
+    return {
+      minX: Math.max(0, Math.min(...xs) - pad),
+      minY: Math.max(0, Math.min(...ys) - pad),
+      maxX: Math.min(mapSize.width, Math.max(...xs) + pad),
+      maxY: Math.min(mapSize.height, Math.max(...ys) + pad),
+    }
+  }, [drawnPath, mapSize])
+
+  // Fly to frame the route (or a single focus marker) whenever the AI directive
+  // changes, while leaving the map interactive for manual zoom/pan afterward.
+  useEffect(() => {
+    const api = apiRef.current
+    if (!api) return
+    let raf
+    if (aiRoute.length && routeBoundsRef.current) {
+      raf = requestAnimationFrame(() => api.zoomToElement(routeBoundsRef.current, undefined, 600))
+    } else if (focusId) {
+      const el = document.getElementById(`marker-${focusId}`)
+      if (el) raf = requestAnimationFrame(() => api.zoomToElement(el, 6, 600))
+    }
+    return () => raf && cancelAnimationFrame(raf)
+    // drawnPath identity changes with the route (and once roads load); keying on
+    // it also reframes if the player sets their location after asking.
+  }, [aiRoute, focusId, drawnPath])
 
   return (
     <div className="app-root bg-slate-950" style={vp.h ? { height: `${vp.h}px` } : undefined}>
@@ -157,10 +300,11 @@ export default function App() {
                   style={{ width: '100%', height: '100%', display: 'block' }}
                 />
 
-                {/* Route line: user location → selected marker. Drawn in an SVG
-                    sized to the native map space so endpoints line up with the
-                    pins; non-scaling-stroke keeps it a constant on-screen width. */}
-                {userLocation && destination && (
+                {/* Route line: user location → selected marker, following roads
+                    when the network is loaded. Drawn in an SVG sized to the
+                    native map space so endpoints line up with the pins;
+                    non-scaling-stroke keeps a constant on-screen width. */}
+                {manualPath && manualPath.length >= 2 && (
                   <svg
                     viewBox={`0 0 ${mapSize.width} ${mapSize.height}`}
                     preserveAspectRatio="none"
@@ -173,18 +317,95 @@ export default function App() {
                       zIndex: 700,
                     }}
                   >
-                    <line
-                      x1={userLocation.x}
-                      y1={userLocation.y}
-                      x2={destination.x}
-                      y2={destination.y}
+                    <polyline
+                      points={manualPath.map((p) => `${p.x},${p.y}`).join(' ')}
+                      fill="none"
                       stroke="#38bdf8"
                       strokeWidth={3}
                       strokeLinecap="round"
+                      strokeLinejoin="round"
                       strokeDasharray="10 8"
                       vectorEffect="non-scaling-stroke"
                     />
                   </svg>
+                )}
+
+                {/* AI-directed route: a dashed road-following polyline from the
+                    player's location (when set) through each ordered stop. */}
+                {drawnPath.length >= 2 && (
+                  <svg
+                    viewBox={`0 0 ${mapSize.width} ${mapSize.height}`}
+                    preserveAspectRatio="none"
+                    style={{
+                      position: 'absolute',
+                      inset: 0,
+                      width: '100%',
+                      height: '100%',
+                      pointerEvents: 'none',
+                      zIndex: 700,
+                    }}
+                  >
+                    <polyline
+                      points={drawnPath.map((p) => `${p.x},${p.y}`).join(' ')}
+                      fill="none"
+                      stroke="#f472b6"
+                      strokeWidth={3}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeDasharray="10 8"
+                      vectorEffect="non-scaling-stroke"
+                    />
+                  </svg>
+                )}
+
+                {/* Numbered waypoint badges at each AI route stop. */}
+                {aiRoute.map((p, i) => (
+                  <div
+                    key={p.id}
+                    style={{
+                      position: 'absolute',
+                      left: `${(p.x / mapSize.width) * 100}%`,
+                      top: `${(p.y / mapSize.height) * 100}%`,
+                      transform: `translate(-50%, -50%) scale(${1 / scale})`,
+                      transformOrigin: 'center',
+                      zIndex: 860,
+                      pointerEvents: 'none',
+                    }}
+                  >
+                    <span
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        width: 24,
+                        height: 24,
+                        borderRadius: '50%',
+                        background: '#f472b6',
+                        color: '#fff',
+                        fontSize: 12,
+                        fontWeight: 800,
+                        border: '2px solid #fff',
+                        boxShadow: '0 1px 6px rgba(0,0,0,0.7)',
+                      }}
+                    >
+                      {i + 1}
+                    </span>
+                  </div>
+                ))}
+
+                {/* Invisible bounds box the zoom lib flies to, to frame the route. */}
+                {routeBounds && (
+                  <div
+                    ref={routeBoundsRef}
+                    style={{
+                      position: 'absolute',
+                      left: `${(routeBounds.minX / mapSize.width) * 100}%`,
+                      top: `${(routeBounds.minY / mapSize.height) * 100}%`,
+                      width: `${((routeBounds.maxX - routeBounds.minX) / mapSize.width) * 100}%`,
+                      height: `${((routeBounds.maxY - routeBounds.minY) / mapSize.height) * 100}%`,
+                      pointerEvents: 'none',
+                    }}
+                  />
                 )}
 
                 {/* Custom (dropped-pin) destination marker */}
@@ -247,11 +468,15 @@ export default function App() {
                     const left = (item.x / mapSize.width) * 100
                     const top = (item.y / mapSize.height) * 100
                     const isSelected = selected && selected.item.id === item.id
+                    const isHighlighted = highlightIds.has(item.id)
                     return (
                       <button
                         key={item.id}
+                        id={`marker-${item.id}`}
                         onClick={(e) => {
                           e.stopPropagation()
+                          // Manual pick takes over: clear AI-directed navigation.
+                          clearAiNav()
                           setSelected({ item, layer })
                           setDestination({ x: item.x, y: item.y, name: item.name, custom: false })
                         }}
@@ -264,7 +489,7 @@ export default function App() {
                           // Counter-scale so pins stay a constant on-screen size.
                           transform: `translate(-50%, -50%) scale(${1 / scale})`,
                           transformOrigin: 'center',
-                          zIndex: isSelected ? 900 : 800,
+                          zIndex: isSelected ? 900 : isHighlighted ? 880 : 800,
                           cursor: 'pointer',
                           background: 'transparent',
                           border: 'none',
@@ -275,14 +500,16 @@ export default function App() {
                         <span
                           style={{
                             display: 'block',
-                            width: 18,
-                            height: 18,
+                            width: isHighlighted ? 22 : 18,
+                            height: isHighlighted ? 22 : 18,
                             borderRadius: '50%',
                             background: layer.color || '#22d3ee',
                             border: '2px solid rgba(255,255,255,0.9)',
-                            boxShadow: isSelected
-                              ? `0 0 0 4px ${layer.color || '#22d3ee'}66`
-                              : '0 1px 4px rgba(0,0,0,0.6)',
+                            boxShadow: isHighlighted
+                              ? '0 0 0 4px rgba(244,114,182,0.55), 0 0 14px 3px rgba(244,114,182,0.7)'
+                              : isSelected
+                                ? `0 0 0 4px ${layer.color || '#22d3ee'}66`
+                                : '0 1px 4px rgba(0,0,0,0.6)',
                           }}
                         />
                       </button>
@@ -465,10 +692,32 @@ export default function App() {
         </div>
       )}
 
+      {/* AI-directed route banner: shows the guide's active route with stop
+          count + total distance, and a control to clear it. */}
+      {aiRoute.length > 0 && (
+        <div className="absolute inset-x-0 top-14 z-[1000] flex justify-center px-3">
+          <div className="flex items-center gap-3 rounded-full bg-fuchsia-600/95 px-4 py-2 text-xs font-bold text-white shadow-lg ring-1 ring-white/20">
+            <span aria-hidden="true">🧭</span>
+            <span>
+              Guide route · {aiRoute.length} stop{aiRoute.length > 1 ? 's' : ''}
+              {aiRouteDistance ? ` · ${aiRouteDistance}` : ''}
+              {!userLocation ? ' · set your location for turn-by-turn' : ''}
+            </span>
+            <button
+              onClick={clearAiNav}
+              aria-label="Clear guide route"
+              className="rounded-full bg-white/20 px-2 py-0.5 hover:bg-white/30"
+            >
+              Clear
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* AI map guide */}
       <AssistantChat
         currentLocation={userLocation}
-        onDirective={() => {}}
+        onDirective={applyDirective}
         onRequestSetLocation={() => setTapMode('location')}
       />
     </div>
