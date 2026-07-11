@@ -140,21 +140,33 @@ class MinHeap {
   _swap(a, b) { [this.k[a], this.k[b]] = [this.k[b], this.k[a]]; [this.p[a], this.p[b]] = [this.p[b], this.p[a]] }
 }
 
-// Ramer–Douglas–Peucker simplification (in app-space points).
-function rdp(pts, eps) {
-  if (pts.length < 3) return pts
-  let dmax = 0, idx = 0
-  const [ax, ay] = pts[0], [bx, by] = pts[pts.length - 1]
-  const len = Math.hypot(bx - ax, by - ay) || 1
-  for (let i = 1; i < pts.length - 1; i++) {
-    const d = Math.abs((bx - ax) * (ay - pts[i][1]) - (ax - pts[i][0]) * (by - ay)) / len
-    if (d > dmax) { dmax = d; idx = i }
+// Line-of-sight (Bresenham): true if the straight segment between two cells
+// stays entirely on road. Used to pull the A* path taut toward the shortest.
+function lineOfSight(x0, y0, x1, y1) {
+  const dx = Math.abs(x1 - x0), dy = Math.abs(y1 - y0)
+  const sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1
+  let err = dx - dy, x = x0, y = y0
+  for (;;) {
+    if (!road[y * W + x]) return false
+    if (x === x1 && y === y1) return true
+    const e2 = 2 * err
+    if (e2 > -dy) { err -= dy; x += sx }
+    if (e2 < dx) { err += dx; y += sy }
   }
-  if (dmax > eps) {
-    const l = rdp(pts.slice(0, idx + 1), eps), r = rdp(pts.slice(idx), eps)
-    return l.slice(0, -1).concat(r)
+}
+
+// String-pull the grid path to the shortest taut any-angle path.
+function losSmooth(cells) {
+  if (cells.length <= 2) return cells
+  const out = [cells[0]]
+  let i = 0
+  while (i < cells.length - 1) {
+    let j = i + 1
+    while (j + 1 < cells.length && lineOfSight(cells[i][0], cells[i][1], cells[j + 1][0], cells[j + 1][1])) j++
+    out.push(cells[j])
+    i = j
   }
-  return [pts[0], pts[pts.length - 1]]
+  return out
 }
 
 // Public helper the client mirrors: route between two app-space points.
@@ -163,8 +175,8 @@ export function route(ax, ay, bx, by) {
   if (!a || !b) return null
   const cells = astar(a, b)
   if (!cells) return null
-  const pts = cells.map(([c, r]) => [Math.round(appX(c)), Math.round(appY(r))])
-  return rdp(pts, mapW / W) // eps ≈ one cell in app-space
+  const smooth = losSmooth(cells)
+  return smooth.map(([c, r]) => [Math.round(appX(c)), Math.round(appY(r))])
 }
 
 // --- write the mask for the client (bit-packed base64) ---
