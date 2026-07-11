@@ -512,6 +512,30 @@ export default function App() {
                                 : '0 1px 4px rgba(0,0,0,0.6)',
                           }}
                         />
+                        {/* Name bubble shown above highlighted markers. */}
+                        {isHighlighted && (
+                          <span
+                            style={{
+                              position: 'absolute',
+                              bottom: '150%',
+                              left: '50%',
+                              transform: 'translateX(-50%)',
+                              whiteSpace: 'nowrap',
+                              background: 'rgba(15,23,42,0.96)',
+                              color: '#fff',
+                              fontSize: 11,
+                              fontWeight: 700,
+                              lineHeight: 1.2,
+                              padding: '3px 8px',
+                              borderRadius: 9,
+                              border: '1px solid rgba(244,114,182,0.8)',
+                              boxShadow: '0 2px 10px rgba(0,0,0,0.7)',
+                              pointerEvents: 'none',
+                            }}
+                          >
+                            {item.name}
+                          </span>
+                        )}
                       </button>
                     )
                   })
