@@ -528,12 +528,34 @@ export default function App() {
               >
                 ☰
               </button>
-              <div className="text-sm font-black leading-none text-slate-100">
+              <div className="min-w-0 shrink truncate text-sm font-black leading-none text-slate-100">
                 GTA 6 Map
                 <span className="ml-1 text-[9px] font-semibold uppercase tracking-widest text-cyan-400">
                   unofficial
                 </span>
               </div>
+
+              {/* Put-my-location control (always visible). Starts the tap-to-place
+                  flow; when set, tapping again moves it, and ✕ clears it. */}
+              <button
+                onClick={() => setTapMode('location')}
+                className={`ml-auto shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-bold shadow ring-1 ring-white/15 ${
+                  userLocation
+                    ? 'bg-sky-600 text-white hover:bg-sky-500'
+                    : 'bg-slate-800/80 text-sky-300 hover:bg-slate-700'
+                }`}
+              >
+                {userLocation ? '📍 Move my location' : '📍 Put my location on map'}
+              </button>
+              {userLocation && (
+                <button
+                  onClick={() => setUserLocation(null)}
+                  aria-label="Clear my location"
+                  className="shrink-0 rounded-lg bg-slate-800/80 px-2 py-1.5 text-xs font-bold text-slate-300 ring-1 ring-white/15 hover:bg-slate-700 hover:text-white"
+                >
+                  ✕
+                </button>
+              )}
             </header>
 
             {/* Zoom controls */}
