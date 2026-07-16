@@ -14,6 +14,7 @@ const MARKER_TYPES = [
   { type: 'collectible', id: 'collectibles', label: 'Collectibles', color: '#22d3ee' },
   { type: 'car', id: 'cars', label: 'Cars', color: '#f59e0b' },
   { type: 'weapon', id: 'weapons', label: 'Weapons', color: '#ef4444' },
+  { type: 'mission', id: 'missions', label: 'Missions', color: '#a855f7' },
 ]
 
 // Real-world meters represented by one native map pixel. The map is a static
