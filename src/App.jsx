@@ -678,7 +678,7 @@ export default function App() {
                 href={DISCORD_LINK}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="flex items-center gap-2 rounded-full bg-[#5865F2] px-4 py-2 text-xs font-black uppercase tracking-wider text-white shadow-2xl ring-2 ring-white/20 transition-all hover:scale-105 hover:bg-[#4752C4] active:scale-95"
+                className="flex items-center gap-2 rounded-full bg-[#5865F2] px-4 py-2.5 text-xs font-black uppercase tracking-wider text-white shadow-2xl ring-2 ring-white/20 transition-all hover:scale-105 hover:bg-[#4752C4] active:scale-95"
                 aria-label="Join Discord"
                 title="Join our Discord"
               >
