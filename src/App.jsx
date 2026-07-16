@@ -755,31 +755,80 @@ export default function App() {
               </button>
             </div>
 
-            {/* Selected marker info card */}
+            {/* Selected marker info card / dialog */}
             {selected && (
-              <div className="absolute bottom-4 right-3 z-[1000] w-64 max-w-[80vw] rounded-xl bg-slate-900/95 p-3 text-slate-100 shadow-2xl ring-1 ring-white/10 backdrop-blur">
-                <div className="mb-1 flex items-start justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <span
-                      className="inline-block h-3 w-3 rounded-full"
-                      style={{ background: selected.layer.color || '#22d3ee' }}
-                    />
-                    <span className="text-[10px] font-semibold uppercase tracking-widest text-slate-400">
-                      {selected.layer.label}
-                    </span>
+              <div className="absolute bottom-4 right-3 z-[1000] w-72 max-w-[85vw] rounded-2xl bg-slate-900/95 p-4 text-slate-100 shadow-2xl ring-1 ring-white/15 backdrop-blur-md transition-all animate-in fade-in slide-in-from-bottom-2">
+                <div className="mb-2 flex items-start justify-between gap-2">
+                  <div className="flex flex-col">
+                    <div className="flex items-center gap-2">
+                      <span
+                        className="inline-block h-2.5 w-2.5 rounded-full"
+                        style={{ background: selected.layer.color || '#22d3ee' }}
+                      />
+                      <span className="text-[10px] font-black uppercase tracking-widest text-slate-400">
+                        {selected.item.subtype 
+                          ? MISSION_SUBTYPES.find(s => s.id === selected.item.subtype)?.label 
+                          : selected.layer.label}
+                      </span>
+                    </div>
                   </div>
                   <button
                     onClick={() => setSelected(null)}
                     aria-label="Close"
-                    className="rounded px-1.5 text-slate-400 hover:bg-white/10 hover:text-white"
+                    className="rounded-full bg-white/5 p-1 text-slate-400 hover:bg-white/10 hover:text-white"
                   >
                     ✕
                   </button>
                 </div>
-                <div className="text-sm font-bold">{selected.item.name}</div>
+                
+                <div className="mb-1 text-base font-black leading-tight text-white flex items-center gap-2">
+                  {selected.item.subtype && (
+                    <span className="text-lg">
+                      {MISSION_SUBTYPES.find(s => s.id === selected.item.subtype)?.icon}
+                    </span>
+                  )}
+                  {selected.item.name}
+                </div>
+                
                 {selected.item.note && (
-                  <p className="mt-1 text-xs text-slate-400">{selected.item.note}</p>
+                  <p className="mb-4 text-xs leading-relaxed text-slate-400">
+                    {selected.item.note}
+                  </p>
                 )}
+
+                <div className="flex flex-col gap-2">
+                  {userLocation ? (
+                    <button
+                      onClick={() => {
+                        // Focus on the path logic is already handled by useMemo for manualPath
+                        // We could potentially zoom to fit the route
+                        if (apiRef.current && routeBoundsRef.current) {
+                           apiRef.current.zoomToElement(routeBoundsRef.current, undefined, 600)
+                        }
+                      }}
+                      className="flex w-full items-center justify-center gap-2 rounded-xl bg-sky-600 py-2.5 text-xs font-bold text-white shadow-lg transition-all hover:bg-sky-500 active:scale-95"
+                    >
+                      <span>🧭</span>
+                      <span>Start Navigation</span>
+                    </button>
+                  ) : (
+                    <button
+                      onClick={() => setTapMode('location')}
+                      className="flex w-full items-center justify-center gap-2 rounded-xl bg-slate-800 py-2.5 text-xs font-bold text-sky-400 ring-1 ring-white/5 transition-all hover:bg-slate-700 active:scale-95"
+                    >
+                      <span>📍</span>
+                      <span>Set location to navigate</span>
+                    </button>
+                  )}
+                  
+                  {selected.layer.id === 'missions' && (
+                     <div className="text-center">
+                        <span className="text-[9px] font-bold text-slate-600 uppercase tracking-tighter">
+                          Mission Objective Recorded
+                        </span>
+                     </div>
+                  )}
+                </div>
               </div>
             )}
 
