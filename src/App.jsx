@@ -673,6 +673,28 @@ export default function App() {
               )}
             </header>
 
+            {/* View Missions Floating Button - Positioned right below the header on the left */}
+            <div className="fixed left-3 top-[60px] z-[900]">
+              <button
+                onClick={() => {
+                  setPanelOpen(true)
+                  setExpandedLayers(prev => {
+                    const next = new Set(prev)
+                    next.add('missions')
+                    return next
+                  })
+                }}
+                className="flex items-center gap-2 rounded-full bg-[#a855f7] px-4 py-2.5 text-xs font-black uppercase tracking-wider text-white shadow-2xl ring-2 ring-white/20 transition-all hover:scale-105 hover:bg-[#9333ea] active:scale-95"
+                aria-label="View Missions"
+                title="View Missions"
+              >
+                <svg className="h-5 w-5 fill-current text-white" viewBox="0 0 24 24">
+                  <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
+                </svg>
+                <span>View Missions</span>
+              </button>
+            </div>
+
             {/* Discord Floating Button - Positioned right below the header on the right */}
             <div className="fixed right-3 top-[60px] z-[900]">
               <a
