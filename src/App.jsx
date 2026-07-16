@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { TransformWrapper, TransformComponent } from 'react-zoom-pan-pinch'
-import { loadMapData, saveMapData } from './api/gta6.js'
+import { loadMapData, saveMapData, fetchProgress, saveProgress } from './api/gta6.js'
 import AssistantChat from './components/AssistantChat.jsx'
 import AuthBar from './components/AuthBar.jsx'
+import { useAuth } from './contexts/AuthContext.jsx'
 import { loadRoadNetwork, routeThrough, isRoadNetworkReady } from './lib/router.js'
 
 const FALLBACK_MAP = '/gtav-map.svg'
@@ -57,6 +58,7 @@ function pathLength(points) {
 // map into a box sized to the map's real aspect ratio (contain-fit inside the
 // viewport), so those percentage coordinates line up exactly with the image.
 export default function App() {
+  const { userId } = useAuth()
   const [mapImage, setMapImage] = useState(FALLBACK_MAP)
   // Defaults match the bundled fallback SVG (/gtav-map.svg) so it renders at the
   // right aspect ratio before the Firestore map data loads.
@@ -98,6 +100,25 @@ export default function App() {
     h: typeof window !== 'undefined' ? window.innerHeight : 0,
   }))
   const apiRef = useRef(null)
+
+  // Track completed markers locally for this user only.
+  const [completedMarkers, setCompletedMarkers] = useState(new Set())
+
+  // Load per-user progress from Firebase when logged in.
+  useEffect(() => {
+    if (userId) {
+      fetchProgress(userId).then((found) => {
+        // found is { id1: true, id2: true, ... }
+        const next = new Set()
+        for (const id in found) if (found[id]) next.add(id)
+        setCompletedMarkers(next)
+      })
+    } else {
+      // Clear progress when logged out, or fallback to local storage if desired.
+      // For now, let's keep it strictly per-user and synced.
+      setCompletedMarkers(new Set())
+    }
+  }, [userId])
 
   useEffect(() => {
     let cancelled = false
@@ -332,6 +353,27 @@ export default function App() {
     persistLayers(updated)
   }, [markerDialog, layers, persistLayers])
 
+  const toggleMarkerCompletion = useCallback(async (id) => {
+    // 1. Update local UI state immediately.
+    const next = new Set(completedMarkers)
+    const isAdding = !next.has(id)
+    if (isAdding) next.add(id)
+    else next.delete(id)
+    setCompletedMarkers(next)
+    
+    // Deselect if we just completed it.
+    if (isAdding && selected && selected.item.id === id) setSelected(null)
+
+    // 2. Sync to Firebase if logged in.
+    if (userId) {
+      // Progress map: { [markerId]: true/false }
+      const progressMap = {}
+      next.forEach(markerId => progressMap[markerId] = true)
+      // The API expects the full map of found items.
+      await saveProgress(userId, progressMap)
+    }
+  }, [completedMarkers, userId, selected])
+
   return (
     <div className="app-root bg-slate-950" style={vp.h ? { height: `${vp.h}px` } : undefined}>
       <TransformWrapper
@@ -564,6 +606,7 @@ export default function App() {
 
                 {layers.map((layer) =>
                   (layer.items || []).map((item) => {
+                    if (completedMarkers.has(item.id)) return null
                     const left = (item.x / mapSize.width) * 100
                     const top = (item.y / mapSize.height) * 100
                     const isSelected = selected && selected.item.id === item.id
@@ -800,8 +843,6 @@ export default function App() {
                   {userLocation ? (
                     <button
                       onClick={() => {
-                        // Focus on the path logic is already handled by useMemo for manualPath
-                        // We could potentially zoom to fit the route
                         if (apiRef.current && routeBoundsRef.current) {
                            apiRef.current.zoomToElement(routeBoundsRef.current, undefined, 600)
                         }
@@ -821,13 +862,13 @@ export default function App() {
                     </button>
                   )}
                   
-                  {selected.layer.id === 'missions' && (
-                     <div className="text-center">
-                        <span className="text-[9px] font-bold text-slate-600 uppercase tracking-tighter">
-                          Mission Objective Recorded
-                        </span>
-                     </div>
-                  )}
+                  <button
+                    onClick={() => toggleMarkerCompletion(selected.item.id)}
+                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600/20 py-2 text-xs font-bold text-emerald-400 ring-1 ring-emerald-500/30 transition-all hover:bg-emerald-600 hover:text-white active:scale-95"
+                  >
+                    <span>✅</span>
+                    <span>Mark as Completed</span>
+                  </button>
                 </div>
               </div>
             )}
@@ -878,7 +919,7 @@ export default function App() {
                   </div>
                   <ul className="space-y-2">
                     {layers.map((layer) => {
-                      const items = layer.items || []
+                      const items = (layer.items || []).filter(it => !completedMarkers.has(it.id))
                       const expanded = expandedLayers.has(layer.id)
                       return (
                         <li key={layer.id} className="overflow-hidden rounded-lg bg-slate-800/50 ring-1 ring-white/10">
