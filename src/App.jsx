@@ -6,7 +6,7 @@ import AuthBar from './components/AuthBar.jsx'
 import { loadRoadNetwork, routeThrough, isRoadNetworkReady } from './lib/router.js'
 
 const FALLBACK_MAP = '/gtav-map.svg'
-const DISCORD_LINK = 'https://discord.gg/aurrjp66Du' // Replace with your actual link
+const DISCORD_LINK = 'https://discord.gg/aurrjp6Du' // Replace with your actual link
 
 // Marker types offered in the add dialog → the layer each lands in (created on
 // demand if it doesn't exist yet).
