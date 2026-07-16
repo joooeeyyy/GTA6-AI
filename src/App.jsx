@@ -17,6 +17,12 @@ const MARKER_TYPES = [
   { type: 'mission', id: 'missions', label: 'Missions', color: '#a855f7' },
 ]
 
+const MISSION_SUBTYPES = [
+  { id: 'main', label: 'Main Story Mission', icon: '💀', desc: 'Core story progression missions' },
+  { id: 'side', label: 'Side Quest', icon: '❓', desc: 'Optional encounters and stranger missions' },
+  { id: 'hobby', label: 'Hobbies', icon: '🎯', desc: 'Activities, sports, and pass-times' },
+]
+
 // Real-world meters represented by one native map pixel. The map is a static
 // image with no true geographic scale, so this is a calibration constant: set
 // it to show the route distance in meters/km, or leave null to show map units.
@@ -71,7 +77,7 @@ export default function App() {
   const [expandedLayers, setExpandedLayers] = useState(() => new Set())
   const [saving, setSaving] = useState(false)
   // Details dialog for a marker being created after a map tap:
-  // { x, y, type, name, note } or null.
+  // { x, y, type, name, note, missionStep, missionSubtype } or null.
   const [markerDialog, setMarkerDialog] = useState(null)
   // Full loaded map doc (mapImage, size, tiles, layers) preserved so saves don't
   // drop fields the editor doesn't surface.
@@ -307,12 +313,14 @@ export default function App() {
   const saveMarker = useCallback(() => {
     if (!markerDialog) return
     const def = MARKER_TYPES.find((t) => t.type === markerDialog.type) || MARKER_TYPES[0]
+    
     const newItem = {
       id: `itm-${Date.now().toString(36)}-${Math.floor(Math.random() * 1e4)}`,
       name: markerDialog.name.trim() || `New ${def.type}`,
       note: markerDialog.note.trim(),
       x: markerDialog.x,
       y: markerDialog.y,
+      subtype: markerDialog.type === 'mission' ? markerDialog.missionSubtype : null
     }
     const updated = layers.some((l) => l.id === def.id)
       ? layers.map((l) => (l.id === def.id ? { ...l, items: [...(l.items || []), newItem] } : l))
@@ -371,7 +379,7 @@ export default function App() {
                     setUserLocation(point)
                   } else if (tapMode === 'add') {
                     // Drop the point, then collect details in the dialog.
-                    setMarkerDialog({ x: point.x, y: point.y, type: 'collectible', name: '', note: '' })
+                    setMarkerDialog({ x: point.x, y: point.y, type: 'collectible', name: '', note: '', missionStep: 0, missionSubtype: null })
                   } else if (tapMode === 'destination') {
                     setDestination({ ...point, name: 'Dropped pin', custom: true })
                   }
@@ -560,6 +568,8 @@ export default function App() {
                     const top = (item.y / mapSize.height) * 100
                     const isSelected = selected && selected.item.id === item.id
                     const isHighlighted = highlightIds.has(item.id)
+                    const subtype = MISSION_SUBTYPES.find(s => s.id === item.subtype)
+                    
                     return (
                       <button
                         key={item.id}
@@ -590,9 +600,11 @@ export default function App() {
                       >
                         <span
                           style={{
-                            display: 'block',
-                            width: isHighlighted ? 22 : 18,
-                            height: isHighlighted ? 22 : 18,
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            width: isHighlighted ? 24 : 18,
+                            height: isHighlighted ? 24 : 18,
                             borderRadius: '50%',
                             background: layer.color || '#22d3ee',
                             border: '2px solid rgba(255,255,255,0.9)',
@@ -602,7 +614,13 @@ export default function App() {
                                 ? `0 0 0 4px ${layer.color || '#22d3ee'}66`
                                 : '0 1px 4px rgba(0,0,0,0.6)',
                           }}
-                        />
+                        >
+                          {subtype && (
+                            <span style={{ fontSize: isHighlighted ? 12 : 9 }}>
+                              {subtype.icon}
+                            </span>
+                          )}
+                        </span>
                         {/* Name bubble shown above highlighted markers. */}
                         {isHighlighted && (
                           <span
@@ -684,7 +702,7 @@ export default function App() {
                     return next
                   })
                 }}
-                className="flex items-center gap-2 rounded-full bg-[#a855f7] px-4 py-2.5 text-xs font-black uppercase tracking-wider text-white shadow-2xl ring-2 ring-white/20 transition-all hover:scale-105 hover:bg-[#9333ea] active:scale-95"
+                className="flex items-center gap-2 rounded-full bg-[#a855f7] px-4 py-2.5 text-[11px] font-black uppercase tracking-wider text-white shadow-2xl ring-2 ring-white/20 transition-all hover:scale-105 hover:bg-[#9333ea] active:scale-95"
                 aria-label="View Missions"
                 title="View Missions"
               >
@@ -701,7 +719,7 @@ export default function App() {
                 href={DISCORD_LINK}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="flex items-center gap-2 rounded-full bg-[#5865F2] px-4 py-2.5 text-xs font-black uppercase tracking-wider text-white shadow-2xl ring-2 ring-white/20 transition-all hover:scale-105 hover:bg-[#4752C4] active:scale-95"
+                className="flex items-center gap-2 rounded-full bg-[#5865F2] px-4 py-2.5 text-[11px] font-black uppercase tracking-wider text-white shadow-2xl ring-2 ring-white/20 transition-all hover:scale-105 hover:bg-[#4752C4] active:scale-95"
                 aria-label="Join Discord"
                 title="Join our Discord"
               >
@@ -937,69 +955,129 @@ export default function App() {
       {markerDialog && (
         <div className="fixed inset-0 z-[1200] flex items-center justify-center bg-black/60 p-4">
           <div className="w-full max-w-sm rounded-2xl bg-slate-900 p-4 text-slate-100 shadow-2xl ring-1 ring-white/10">
-            <div className="mb-3 flex items-center justify-between">
-              <h2 className="text-sm font-black">Add a marker</h2>
-              <button
-                onClick={() => setMarkerDialog(null)}
-                aria-label="Cancel"
-                className="rounded px-1.5 text-slate-400 hover:bg-white/10 hover:text-white"
-              >
-                ✕
-              </button>
-            </div>
+            {markerDialog.type === 'mission' && markerDialog.missionStep === 0 ? (
+              <>
+                <div className="mb-4 flex items-center justify-between">
+                  <h2 className="text-sm font-black">Select mission type</h2>
+                  <button
+                    onClick={() => setMarkerDialog(null)}
+                    aria-label="Cancel"
+                    className="rounded px-1.5 text-slate-400 hover:bg-white/10 hover:text-white"
+                  >
+                    ✕
+                  </button>
+                </div>
+                <div className="grid gap-2">
+                  {MISSION_SUBTYPES.map(sub => (
+                    <button
+                      key={sub.id}
+                      onClick={() => setMarkerDialog(d => ({ ...d, missionStep: 1, missionSubtype: sub.id }))}
+                      className="flex items-center gap-3 rounded-xl bg-slate-800 p-3 text-left hover:bg-slate-700 transition-colors ring-1 ring-white/5"
+                    >
+                      <span className="text-xl">{sub.icon}</span>
+                      <div>
+                        <div className="text-[11px] font-bold">{sub.label}</div>
+                        <div className="text-[10px] text-slate-400 leading-tight">{sub.desc}</div>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="mb-3 flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    {markerDialog.type === 'mission' && (
+                      <button 
+                        onClick={() => setMarkerDialog(d => ({ ...d, missionStep: 0 }))}
+                        className="text-slate-400 hover:text-white"
+                        title="Go back"
+                      >
+                        ←
+                      </button>
+                    )}
+                    <h2 className="text-sm font-black">
+                      {markerDialog.type === 'mission' ? 'Mission details' : 'Add a marker'}
+                    </h2>
+                  </div>
+                  <button
+                    onClick={() => setMarkerDialog(null)}
+                    aria-label="Cancel"
+                    className="rounded px-1.5 text-slate-400 hover:bg-white/10 hover:text-white"
+                  >
+                    ✕
+                  </button>
+                </div>
 
-            <label className="mb-1 block text-[10px] font-semibold uppercase tracking-widest text-slate-500">
-              Type
-            </label>
-            <select
-              value={markerDialog.type}
-              onChange={(e) => setMarkerDialog((d) => ({ ...d, type: e.target.value }))}
-              className="mb-3 w-full rounded-lg border border-white/10 bg-slate-800 px-3 py-2 text-sm focus:border-cyan-400 focus:outline-none"
-            >
-              {MARKER_TYPES.map((t) => (
-                <option key={t.type} value={t.type}>
-                  {t.type.charAt(0).toUpperCase() + t.type.slice(1)}
-                </option>
-              ))}
-            </select>
+                {markerDialog.type !== 'mission' && (
+                  <>
+                    <label className="mb-1 block text-[10px] font-semibold uppercase tracking-widest text-slate-500">
+                      Type
+                    </label>
+                    <select
+                      value={markerDialog.type}
+                      onChange={(e) => setMarkerDialog((d) => ({ ...d, type: e.target.value, missionStep: e.target.value === 'mission' ? 0 : 0 }))}
+                      className="mb-3 w-full rounded-lg border border-white/10 bg-slate-800 px-3 py-2 text-sm focus:border-cyan-400 focus:outline-none"
+                    >
+                      {MARKER_TYPES.map((t) => (
+                        <option key={t.type} value={t.type}>
+                          {t.type.charAt(0).toUpperCase() + t.type.slice(1)}
+                        </option>
+                      ))}
+                    </select>
+                  </>
+                )}
 
-            <label className="mb-1 block text-[10px] font-semibold uppercase tracking-widest text-slate-500">
-              Name
-            </label>
-            <input
-              autoFocus
-              value={markerDialog.name}
-              onChange={(e) => setMarkerDialog((d) => ({ ...d, name: e.target.value }))}
-              onKeyDown={(e) => e.key === 'Enter' && saveMarker()}
-              placeholder="e.g. Playing Card #7"
-              className="mb-3 w-full rounded-lg border border-white/10 bg-slate-800 px-3 py-2 text-sm placeholder:text-slate-500 focus:border-cyan-400 focus:outline-none"
-            />
+                {markerDialog.type === 'mission' && (
+                  <div className="mb-4 flex items-center gap-2 rounded-lg bg-purple-500/10 p-2 ring-1 ring-purple-500/20">
+                    <span className="text-lg">
+                      {MISSION_SUBTYPES.find(s => s.id === markerDialog.missionSubtype)?.icon}
+                    </span>
+                    <span className="text-[10px] font-bold uppercase text-purple-300">
+                      {MISSION_SUBTYPES.find(s => s.id === markerDialog.missionSubtype)?.label}
+                    </span>
+                  </div>
+                )}
 
-            <label className="mb-1 block text-[10px] font-semibold uppercase tracking-widest text-slate-500">
-              Note <span className="normal-case text-slate-600">(optional)</span>
-            </label>
-            <input
-              value={markerDialog.note}
-              onChange={(e) => setMarkerDialog((d) => ({ ...d, note: e.target.value }))}
-              onKeyDown={(e) => e.key === 'Enter' && saveMarker()}
-              placeholder="e.g. On the rooftop bar"
-              className="mb-4 w-full rounded-lg border border-white/10 bg-slate-800 px-3 py-2 text-sm placeholder:text-slate-500 focus:border-cyan-400 focus:outline-none"
-            />
+                <label className="mb-1 block text-[10px] font-semibold uppercase tracking-widest text-slate-500">
+                  Name
+                </label>
+                <input
+                  autoFocus
+                  value={markerDialog.name}
+                  onChange={(e) => setMarkerDialog((d) => ({ ...d, name: e.target.value }))}
+                  onKeyDown={(e) => e.key === 'Enter' && saveMarker()}
+                  placeholder={markerDialog.type === 'mission' ? "Mission name..." : "e.g. Playing Card #7"}
+                  className="mb-3 w-full rounded-lg border border-white/10 bg-slate-800 px-3 py-2 text-sm placeholder:text-slate-500 focus:border-cyan-400 focus:outline-none"
+                />
 
-            <div className="flex gap-2">
-              <button
-                onClick={saveMarker}
-                className="flex-1 rounded-lg bg-cyan-500 px-3 py-2 text-sm font-bold text-white hover:bg-cyan-400"
-              >
-                Save marker
-              </button>
-              <button
-                onClick={() => setMarkerDialog(null)}
-                className="rounded-lg bg-slate-700 px-3 py-2 text-sm font-bold text-slate-300 hover:bg-slate-600"
-              >
-                Cancel
-              </button>
-            </div>
+                <label className="mb-1 block text-[10px] font-semibold uppercase tracking-widest text-slate-500">
+                  Note <span className="normal-case text-slate-600">(optional)</span>
+                </label>
+                <input
+                  value={markerDialog.note}
+                  onChange={(e) => setMarkerDialog((d) => ({ ...d, note: e.target.value }))}
+                  onKeyDown={(e) => e.key === 'Enter' && saveMarker()}
+                  placeholder={markerDialog.type === 'mission' ? "What happens in this mission?" : "e.g. On the rooftop bar"}
+                  className="mb-4 w-full rounded-lg border border-white/10 bg-slate-800 px-3 py-2 text-sm placeholder:text-slate-500 focus:border-cyan-400 focus:outline-none"
+                />
+
+                <div className="flex gap-2">
+                  <button
+                    onClick={saveMarker}
+                    className="flex-1 rounded-lg bg-cyan-500 px-3 py-2 text-sm font-bold text-white hover:bg-cyan-400"
+                  >
+                    Save marker
+                  </button>
+                  <button
+                    onClick={() => setMarkerDialog(null)}
+                    className="rounded-lg bg-slate-700 px-3 py-2 text-sm font-bold text-slate-300 hover:bg-slate-600"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </>
+            )}
           </div>
         </div>
       )}
