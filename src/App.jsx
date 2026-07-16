@@ -1177,6 +1177,7 @@ export default function App() {
         currentLocation={userLocation}
         onDirective={applyDirective}
         onRequestSetLocation={() => setTapMode('location')}
+        isVisible={!selected && !markerDialog && !panelOpen}
       />
     </div>
   )

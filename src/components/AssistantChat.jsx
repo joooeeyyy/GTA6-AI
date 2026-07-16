@@ -12,7 +12,12 @@ const GREETING = {
     "Hey! I'm your map guide. Ask me where to find collectibles, cars, or weapons — or the best route for a mission. I can draw the route on the map.",
 }
 
-export default function AssistantChat({ currentLocation, onDirective, onRequestSetLocation } = {}) {
+export default function AssistantChat({ 
+  currentLocation, 
+  onDirective, 
+  onRequestSetLocation,
+  isVisible = true 
+} = {}) {
   const [open, setOpen] = useState(false)
   const [messages, setMessages] = useState([GREETING])
   const [input, setInput] = useState('')
@@ -27,6 +32,11 @@ export default function AssistantChat({ currentLocation, onDirective, onRequestS
   useEffect(() => {
     if (open) inputRef.current?.focus()
   }, [open])
+
+  // If the parent tells us to hide, make sure we close the panel too.
+  useEffect(() => {
+    if (!isVisible) setOpen(false)
+  }, [isVisible])
 
   const send = async (text) => {
     const q = (text ?? input).trim()
@@ -68,6 +78,8 @@ export default function AssistantChat({ currentLocation, onDirective, onRequestS
       setLoading(false)
     }
   }
+
+  if (!isVisible) return null
 
   return (
     <>
