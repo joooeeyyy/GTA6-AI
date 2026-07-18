@@ -14,7 +14,7 @@ const DISCORD_LINK = 'https://discord.gg/aurrjp6Du'
 const MARKER_TYPES = [
   { type: 'collectible', id: 'collectibles', label: 'Collectibles', color: '#22d3ee' },
   { type: 'car', id: 'cars', label: 'Cars', color: '#f59e0b' },
-  { type: 'weapon', id: 'weapons', label: 'Weapons', color: '#ef4444' },
+  { type: 'weapon', id: 'weapons', label: 'Weapons', color: '#ef4444', icon: '🔫' },
   { type: 'mission', id: 'missions', label: 'Missions', color: '#a855f7' },
 ]
 
@@ -612,7 +612,10 @@ export default function App() {
                     const isSelected = selected && selected.item.id === item.id
                     const isHighlighted = highlightIds.has(item.id)
                     const subtype = MISSION_SUBTYPES.find(s => s.id === item.subtype)
-                    
+                    // Icon drawn inside the pin: mission subtype icon, else the
+                    // marker type's own icon (e.g. 🔫 for weapons).
+                    const markerIcon = subtype?.icon || MARKER_TYPES.find(t => t.id === layer.id)?.icon
+
                     return (
                       <button
                         key={item.id}
@@ -658,9 +661,9 @@ export default function App() {
                                 : '0 1px 4px rgba(0,0,0,0.6)',
                           }}
                         >
-                          {subtype && (
+                          {markerIcon && (
                             <span style={{ fontSize: isHighlighted ? 12 : 9 }}>
-                              {subtype.icon}
+                              {markerIcon}
                             </span>
                           )}
                         </span>
@@ -756,6 +759,19 @@ export default function App() {
               </button>
             </div>
 
+            {/* View Weapons Floating Button - stacked just below View Missions */}
+            <div className="fixed left-3 top-[108px] z-[900]">
+              <button
+                onClick={() => setPanelOpen(true)}
+                className="flex items-center gap-2 rounded-full bg-[#ef4444] px-4 py-2.5 text-[11px] font-black uppercase tracking-wider text-white shadow-2xl ring-2 ring-white/20 transition-all hover:scale-105 hover:bg-[#dc2626] active:scale-95"
+                aria-label="View Weapons"
+                title="View Weapons"
+              >
+                <span className="text-base leading-none">🔫</span>
+                <span>View Weapons</span>
+              </button>
+            </div>
+
             {/* Discord Floating Button - Positioned right below the header on the right */}
             <div className="fixed right-3 top-[60px] z-[900]">
               <a
@@ -825,11 +841,12 @@ export default function App() {
                 </div>
                 
                 <div className="mb-1 text-base font-black leading-tight text-white flex items-center gap-2">
-                  {selected.item.subtype && (
-                    <span className="text-lg">
-                      {MISSION_SUBTYPES.find(s => s.id === selected.item.subtype)?.icon}
-                    </span>
-                  )}
+                  {(() => {
+                    const icon = selected.item.subtype
+                      ? MISSION_SUBTYPES.find(s => s.id === selected.item.subtype)?.icon
+                      : MARKER_TYPES.find(t => t.id === selected.layer.id)?.icon
+                    return icon ? <span className="text-lg">{icon}</span> : null
+                  })()}
                   {selected.item.name}
                 </div>
                 
@@ -909,6 +926,106 @@ export default function App() {
               >
                 ➕ Add marker to map
               </button>
+
+              {/* Missions: dedicated list of every mission. Tapping the name flies
+                  the map to it; the checkbox toggles completion, which takes the
+                  marker off the map (completed ones stay listed here, dimmed, so
+                  the toggle works both ways). */}
+              {(() => {
+                const missionLayer = layers.find((l) => l.id === 'missions')
+                const missions = missionLayer?.items || []
+                const doneCount = missions.filter((it) => completedMarkers.has(it.id)).length
+                return (
+                  <div className="mb-3">
+                    <div className="mb-1 flex items-center gap-2 text-[10px] font-semibold uppercase tracking-widest text-slate-500">
+                      <span>💀</span>
+                      <span>Missions</span>
+                      <span className="ml-auto rounded-full bg-slate-700 px-1.5 text-[10px] font-bold text-slate-300">
+                        {doneCount}/{missions.length}
+                      </span>
+                    </div>
+                    {missions.length > 0 ? (
+                      <ul className="max-h-60 space-y-0.5 overflow-y-auto rounded-lg bg-slate-800/50 p-1 ring-1 ring-white/10">
+                        {missions.map((it) => {
+                          const done = completedMarkers.has(it.id)
+                          const icon = MISSION_SUBTYPES.find((s) => s.id === it.subtype)?.icon || '💀'
+                          return (
+                            <li key={it.id} className="flex items-center gap-1">
+                              <button
+                                onClick={() => toggleMarkerCompletion(it.id)}
+                                className={`flex h-5 w-5 shrink-0 items-center justify-center rounded border text-[10px] font-black transition-colors ${
+                                  done
+                                    ? 'border-emerald-500 bg-emerald-500 text-white'
+                                    : 'border-white/20 bg-slate-700/50 text-transparent hover:border-emerald-400'
+                                }`}
+                                title={done ? 'Mark as not completed' : 'Mark as completed'}
+                                aria-label={done ? 'Mark as not completed' : 'Mark as completed'}
+                              >
+                                ✓
+                              </button>
+                              <button
+                                onClick={() => focusItem(it, missionLayer)}
+                                disabled={done}
+                                className={`flex flex-1 items-center gap-2 truncate rounded px-2 py-1.5 text-left text-[11px] ${
+                                  done
+                                    ? 'text-slate-500 line-through'
+                                    : 'text-slate-200 hover:bg-white/10 hover:text-white'
+                                }`}
+                                title={it.name}
+                              >
+                                <span className="shrink-0">{icon}</span>
+                                <span className="truncate">{it.name}</span>
+                              </button>
+                            </li>
+                          )
+                        })}
+                      </ul>
+                    ) : (
+                      <p className="rounded-lg bg-slate-800/50 px-2.5 py-2 text-[11px] text-slate-500 ring-1 ring-white/10">
+                        No missions added yet. Use “Add marker to map” and pick the Mission type.
+                      </p>
+                    )}
+                  </div>
+                )
+              })()}
+
+              {/* Weapons: dedicated list of every weapon on the map. Tapping one
+                  flies the map to its position and selects it. */}
+              {(() => {
+                const weaponLayer = layers.find((l) => l.id === 'weapons')
+                const weapons = (weaponLayer?.items || []).filter((it) => !completedMarkers.has(it.id))
+                return (
+                  <div className="mb-3">
+                    <div className="mb-1 flex items-center gap-2 text-[10px] font-semibold uppercase tracking-widest text-slate-500">
+                      <span>🔫</span>
+                      <span>Weapons</span>
+                      <span className="ml-auto rounded-full bg-slate-700 px-1.5 text-[10px] font-bold text-slate-300">
+                        {weapons.length}
+                      </span>
+                    </div>
+                    {weapons.length > 0 ? (
+                      <ul className="max-h-60 space-y-0.5 overflow-y-auto rounded-lg bg-slate-800/50 p-1 ring-1 ring-white/10">
+                        {weapons.map((it) => (
+                          <li key={it.id}>
+                            <button
+                              onClick={() => focusItem(it, weaponLayer)}
+                              className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-[11px] text-slate-200 hover:bg-white/10 hover:text-white"
+                              title={it.name}
+                            >
+                              <span className="shrink-0">🔫</span>
+                              <span className="truncate">{it.name}</span>
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="rounded-lg bg-slate-800/50 px-2.5 py-2 text-[11px] text-slate-500 ring-1 ring-white/10">
+                        No weapons added yet. Use “Add marker to map” and pick the Weapon type.
+                      </p>
+                    )}
+                  </div>
+                )
+              })()}
 
               {/* Layers: expand to see item names + count. */}
               {layers.length > 0 && (
@@ -1137,7 +1254,7 @@ export default function App() {
                   value={markerDialog.name}
                   onChange={(e) => setMarkerDialog((d) => ({ ...d, name: e.target.value }))}
                   onKeyDown={(e) => e.key === 'Enter' && saveMarker()}
-                  placeholder={markerDialog.type === 'mission' ? "Mission name..." : "e.g. Playing Card #7"}
+                  placeholder={markerDialog.type === 'mission' ? "Mission name..." : markerDialog.type === 'weapon' ? "Weapon name (e.g. Combat Pistol)" : "e.g. Playing Card #7"}
                   className="mb-3 w-full rounded-lg border border-white/10 bg-slate-800 px-3 py-2 text-sm placeholder:text-slate-500 focus:border-cyan-400 focus:outline-none"
                 />
 
@@ -1148,7 +1265,7 @@ export default function App() {
                   value={markerDialog.note}
                   onChange={(e) => setMarkerDialog((d) => ({ ...d, note: e.target.value }))}
                   onKeyDown={(e) => e.key === 'Enter' && saveMarker()}
-                  placeholder={markerDialog.type === 'mission' ? "What happens in this mission?" : "e.g. On the rooftop bar"}
+                  placeholder={markerDialog.type === 'mission' ? "What happens in this mission?" : markerDialog.type === 'weapon' ? "e.g. Inside the gun store safe" : "e.g. On the rooftop bar"}
                   className="mb-4 w-full rounded-lg border border-white/10 bg-slate-800 px-3 py-2 text-sm placeholder:text-slate-500 focus:border-cyan-400 focus:outline-none"
                 />
 
