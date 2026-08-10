@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ref, uploadBytesResumable, getDownloadURL } from 'firebase/storage'
 import { useAuth } from '../contexts/AuthContext.jsx'
-import { storage, track } from '../firebase.js'
+import { track } from '../firebase.js'
 import {
   fetchClips,
   shareClip,
+  uploadAndShareClip,
   likeClip,
   unlikeClip,
   viewClip,
   fetchComments,
   addComment,
+  MAX_CLIP_BYTES,
 } from '../api/clips.js'
 
 const PAGE_SIZE = 12
@@ -71,7 +72,7 @@ function embedUrl(url) {
 
 const isDirectVideo = (url) => /\.(mp4|webm|ogg|mov)(\?.*)?$/i.test(url || '')
 
-export default function ClipsFeed() {
+export default function ClipsFeed({ inline = false, onClose }) {
   const { userId, user } = useAuth()
   const profileUrl = user?.photoURL || ''
 
@@ -142,10 +143,10 @@ export default function ClipsFeed() {
   }
 
   return (
-    <div className="absolute inset-0 z-[1050] overflow-y-auto bg-slate-950 text-slate-100">
-      <div className="mx-auto max-w-2xl px-4 pb-24 pt-20">
+    <div className={`${inline ? 'relative h-full' : 'absolute inset-0'} z-[1050] overflow-y-auto bg-slate-950 text-slate-100`}>
+      <div className={`mx-auto ${inline ? 'max-w-none px-4 pb-24 pt-6' : 'max-w-2xl px-4 pb-24 pt-20'}`}>
         {/* Header */}
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-3">
           <div>
             <h1 className="text-2xl font-black leading-tight">
               GTA 6 Clips
@@ -157,12 +158,23 @@ export default function ClipsFeed() {
               Share your best GTA 6 moments and talk clips with other players.
             </p>
           </div>
-          <button
-            onClick={() => setShowShare(true)}
-            className="shrink-0 rounded-lg bg-gradient-to-r from-cyan-500 to-fuchsia-500 px-3 py-2 text-sm font-bold text-white shadow hover:opacity-90"
-          >
-            + Share clip
-          </button>
+          <div className="flex items-center gap-2">
+            {onClose && (
+              <button
+                onClick={onClose}
+                className="rounded-full bg-white/10 px-3 py-2 text-xs font-bold text-slate-200 hover:bg-white/15"
+                aria-label="Close clips feed"
+              >
+                ✕
+              </button>
+            )}
+            <button
+              onClick={() => setShowShare(true)}
+              className="shrink-0 rounded-lg bg-gradient-to-r from-cyan-500 to-fuchsia-500 px-3 py-2 text-sm font-bold text-white shadow hover:opacity-90"
+            >
+              + Share clip
+            </button>
+          </div>
         </div>
 
         {/* Feed */}
@@ -394,11 +406,21 @@ function ShareModal({ userId, profileUrl, onClose, onShared }) {
   const [error, setError] = useState('')
   const [uploadProgress, setUploadProgress] = useState(0)
 
+  const pickFile = (chosen) => {
+    if (chosen && chosen.size > MAX_CLIP_BYTES) {
+      setFile(null)
+      setError(`That clip is over ${MAX_CLIP_BYTES / 1024 / 1024}MB. Trim it and try again.`)
+      return
+    }
+    setError('')
+    setFile(chosen)
+  }
+
   const submit = async (e) => {
     e.preventDefault()
     if (busy) return
 
-    let url = videoUrl.trim()
+    const url = videoUrl.trim()
     if (!url && !file) {
       setError('Please provide a video link or upload a file.')
       return
@@ -408,34 +430,27 @@ function ShareModal({ userId, profileUrl, onClose, onShared }) {
     setBusy(true)
 
     try {
-      if (file) {
-        const name = `${Date.now()}_${file.name.replace(/[^a-zA-Z0-9.]/g, '_')}`
-        const storageRef = ref(storage, `gta6/clips/${userId || 'anonymous'}/${name}`)
-        const uploadTask = uploadBytesResumable(storageRef, file)
+      // A picked file goes to the backend, which stores it and publishes the feed
+      // entry in one request. A pasted link only needs the metadata endpoint.
+      const clip = file
+        ? await uploadAndShareClip({
+            file,
+            title: title.trim(),
+            caption: caption.trim(),
+            userId: userId || 'anonymous',
+            username: userId || 'anonymous',
+            userProfileImageUrl: profileUrl,
+            onProgress: setUploadProgress,
+          })
+        : await shareClip({
+            videoUrl: url,
+            title: title.trim(),
+            caption: caption.trim(),
+            userId: userId || 'anonymous',
+            username: userId || 'anonymous',
+            userProfileImageUrl: profileUrl,
+          })
 
-        await new Promise((resolve, reject) => {
-          uploadTask.on(
-            'state_changed',
-            (snapshot) => {
-              const progress = (snapshot.bytesTransferred / snapshot.totalBytes) * 100
-              setUploadProgress(progress)
-            },
-            (err) => reject(err),
-            () => resolve(),
-          )
-        })
-        url = await getDownloadURL(uploadTask.snapshot.ref)
-      }
-
-      const clip = await shareClip({
-        videoUrl: url,
-        title: title.trim(),
-        caption: caption.trim(),
-        userId: userId || 'anonymous',
-        username: userId || 'anonymous',
-        userProfileImageUrl: profileUrl,
-      })
-      
       if (clip) {
         onShared(clip)
       } else {
@@ -443,7 +458,7 @@ function ShareModal({ userId, profileUrl, onClose, onShared }) {
       }
     } catch (err) {
       console.error('[gta6] upload/share failed:', err)
-      setError('Failed to share: ' + err.message)
+      setError(err.message || 'Failed to share your clip. Please try again.')
     } finally {
       setBusy(false)
       setUploadProgress(0)
@@ -489,13 +504,15 @@ function ShareModal({ userId, profileUrl, onClose, onShared }) {
               <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500">Upload Video</label>
               <input
                 type="file"
-                accept="video/*"
-                onChange={(e) => setFile(e.target.files?.[0] || null)}
+                accept="video/mp4,video/quicktime,video/webm,video/*"
+                onChange={(e) => pickFile(e.target.files?.[0] || null)}
                 disabled={busy}
                 className="mt-1 w-full text-xs text-slate-400 file:mr-3 file:rounded-md file:border-0 file:bg-slate-800 file:px-3 file:py-1.5 file:text-xs file:font-bold file:text-slate-300 hover:file:bg-slate-700 cursor-pointer disabled:opacity-50"
               />
               {file && (
-                <p className="mt-1 text-[10px] text-cyan-400 font-medium truncate">Selected: {file.name}</p>
+                <p className="mt-1 truncate text-[10px] font-medium text-cyan-400">
+                  Selected: {file.name} ({(file.size / 1024 / 1024).toFixed(1)}MB)
+                </p>
               )}
             </div>
           )}
@@ -539,7 +556,9 @@ function ShareModal({ userId, profileUrl, onClose, onShared }) {
               />
             </div>
             <p className="mt-1 text-center text-[10px] font-bold text-cyan-400">
-              Uploading... {Math.round(uploadProgress)}%
+              {uploadProgress >= 100
+                ? 'Processing your clip…'
+                : `Uploading… ${Math.round(uploadProgress)}%`}
             </p>
           </div>
         )}

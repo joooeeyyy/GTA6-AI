@@ -137,7 +137,8 @@ vercel dev       # also runs /api/chat + /api/generate-locations (needs ANTHROPI
 |---|---|---|
 | `ANTHROPIC_API_KEY` | Vercel (server) | AI chat + location generation. **Never** `VITE_`-prefixed. |
 | `VITE_FIREBASE_MEASUREMENT_ID` | frontend (optional) | GA4 measurement ID override. |
-| `GTA6_ADMIN_TOKEN` | backend (optional) | Gate gta6 PUT writes. |
+| `VITE_BACKEND_URL` | frontend (optional) | Backend origin for clip **uploads**, so large multipart bodies skip the proxy hop and its size limit. Everything else stays relative. |
+| `GTA6_ADMIN_TOKEN` | backend (optional) | Gate gta6 PUT writes and clip/comment deletes. |
 
 ## Status / TODO
 

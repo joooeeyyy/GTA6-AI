@@ -22,11 +22,25 @@
 //   GET    /api/v1/gta6/videos/{id}/comments         → { comments: [...], count }
 //   POST   /api/v1/gta6/videos/{id}/comments         → body { text, ... } → created comment
 //
+// Clip file uploads (multipart/form-data, field `file`) — the backend stores them in
+// Cloudflare R2 / Cloudinary and hands back a playable URL, so the browser never talks
+// to a storage provider directly:
+//   POST /api/v1/gta6/videos/upload            → { ok, publicId, videoUrl, provider }
+//   POST /api/v1/gta6/videos/upload-and-share  → uploads + publishes → created clip
+//
 // userId is the email prefix (MatrendAiMain convention).
 //
 // Local serverless functions (NOT proxied to the backend; served by Vercel):
 //   POST /api/chat                 → AI map guide (api/chat.js)
 //   POST /api/generate-locations   → AI location generation for admin (api/generate-locations.js)
+
+// Clip uploads are big multipart bodies, and pushing them through a proxy hop (the
+// Vercel rewrite) means fighting its request-body limit. Set VITE_BACKEND_URL to the
+// backend origin to post uploads straight there instead — the gta6 controllers reply
+// with `Access-Control-Allow-Origin: *`, so the browser is happy. Left unset, uploads
+// take the same relative path as every other call.
+const BACKEND_URL = (import.meta.env?.VITE_BACKEND_URL || '').replace(/\/+$/, '')
+
 export const API = {
   gta6: {
     map: '/api/v1/gta6/map',
@@ -38,6 +52,8 @@ export const API = {
     videoUnlike: (id) => `/api/v1/gta6/videos/${encodeURIComponent(id)}/unlike`,
     videoView: (id) => `/api/v1/gta6/videos/${encodeURIComponent(id)}/view`,
     videoComments: (id) => `/api/v1/gta6/videos/${encodeURIComponent(id)}/comments`,
+    videoUpload: `${BACKEND_URL}/api/v1/gta6/videos/upload`,
+    videoUploadAndShare: `${BACKEND_URL}/api/v1/gta6/videos/upload-and-share`,
   },
   ai: {
     chat: '/api/chat',
