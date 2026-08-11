@@ -1,15 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ref, uploadBytesResumable, getDownloadURL } from 'firebase/storage'
 import { useAuth } from '../contexts/AuthContext.jsx'
-import { storage, track } from '../firebase.js'
+import { isAdmin } from '../config/admin.js'
+import { track } from '../firebase.js'
+import { getAdminToken, setAdminToken } from '../lib/adminToken.js'
 import {
   fetchClips,
   shareClip,
+  uploadAndShareClip,
+  deleteClip,
   likeClip,
   unlikeClip,
   viewClip,
   fetchComments,
   addComment,
+  MAX_CLIP_BYTES,
 } from '../api/clips.js'
 
 const PAGE_SIZE = 12
@@ -71,9 +75,10 @@ function embedUrl(url) {
 
 const isDirectVideo = (url) => /\.(mp4|webm|ogg|mov)(\?.*)?$/i.test(url || '')
 
-export default function ClipsFeed() {
+export default function ClipsFeed({ inline = false, onClose }) {
   const { userId, user } = useAuth()
   const profileUrl = user?.photoURL || ''
+  const admin = isAdmin(user)
 
   const [clips, setClips] = useState([])
   const [loading, setLoading] = useState(true)
@@ -81,6 +86,7 @@ export default function ClipsFeed() {
   const [hasMore, setHasMore] = useState(false)
   const [showShare, setShowShare] = useState(false)
   const [liked, setLiked] = useState(loadLiked)
+  const [adminError, setAdminError] = useState('')
 
   const persistLiked = useCallback((set) => {
     setLiked(set)
@@ -110,6 +116,47 @@ export default function ClipsFeed() {
     setClips((prev) => [clip, ...prev])
     setShowShare(false)
     track('gta6_clip_shared', { videoId: clip.videoId })
+  }
+
+  // Admin moderation: pull a clip out of the feed. Optimistic, because a delete
+  // that appears to hang reads as broken — but we put the card back at its old
+  // position if the backend refuses.
+  const removeClip = async (clip) => {
+    const id = clip.videoId
+    const index = clips.findIndex((c) => c.videoId === id)
+    setAdminError('')
+    setClips((prev) => prev.filter((c) => c.videoId !== id))
+
+    let result = await deleteClip(id, getAdminToken())
+
+    // A blank GTA6_ADMIN_TOKEN on the backend leaves deletes open, so the first
+    // attempt often succeeds with no token at all. Only prompt once it's refused.
+    if (result.unauthorized) {
+      const entered = window.prompt(
+        'This backend requires an admin token to delete clips.\nPaste GTA6_ADMIN_TOKEN:',
+      )
+      if (entered && entered.trim()) {
+        setAdminToken(entered)
+        result = await deleteClip(id, entered.trim())
+      }
+    }
+
+    // Already gone counts as success — the feed and the UI now agree.
+    if (result.ok || result.notFound) {
+      track('gta6_clip_deleted', { videoId: id })
+      return
+    }
+
+    setClips((prev) => {
+      const next = [...prev]
+      next.splice(index < 0 ? 0 : index, 0, clip)
+      return next
+    })
+    setAdminError(
+      result.unauthorized
+        ? 'Admin token rejected — the clip was not deleted.'
+        : result.error || 'Could not delete that clip.',
+    )
   }
 
   const toggleLike = async (clip) => {
@@ -142,10 +189,10 @@ export default function ClipsFeed() {
   }
 
   return (
-    <div className="absolute inset-0 z-[1050] overflow-y-auto bg-slate-950 text-slate-100">
-      <div className="mx-auto max-w-2xl px-4 pb-24 pt-20">
+    <div className={`${inline ? 'relative h-full' : 'absolute inset-0'} z-[1050] overflow-y-auto bg-slate-950 text-slate-100`}>
+      <div className={`mx-auto ${inline ? 'max-w-none px-4 pb-24 pt-6' : 'max-w-2xl px-4 pb-24 pt-20'}`}>
         {/* Header */}
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-3">
           <div>
             <h1 className="text-2xl font-black leading-tight">
               GTA 6 Clips
@@ -157,13 +204,30 @@ export default function ClipsFeed() {
               Share your best GTA 6 moments and talk clips with other players.
             </p>
           </div>
-          <button
-            onClick={() => setShowShare(true)}
-            className="shrink-0 rounded-lg bg-gradient-to-r from-cyan-500 to-fuchsia-500 px-3 py-2 text-sm font-bold text-white shadow hover:opacity-90"
-          >
-            + Share clip
-          </button>
+          <div className="flex items-center gap-2">
+            {onClose && (
+              <button
+                onClick={onClose}
+                className="rounded-full bg-white/10 px-3 py-2 text-xs font-bold text-slate-200 hover:bg-white/15"
+                aria-label="Close clips feed"
+              >
+                ✕
+              </button>
+            )}
+            <button
+              onClick={() => setShowShare(true)}
+              className="shrink-0 rounded-lg bg-gradient-to-r from-cyan-500 to-fuchsia-500 px-3 py-2 text-sm font-bold text-white shadow hover:opacity-90"
+            >
+              + Share clip
+            </button>
+          </div>
         </div>
+
+        {adminError && (
+          <p className="mt-3 rounded-lg bg-rose-500/10 px-3 py-2 text-xs font-semibold text-rose-300 ring-1 ring-rose-500/30">
+            {adminError}
+          </p>
+        )}
 
         {/* Feed */}
         <div className="mt-5 space-y-5">
@@ -175,6 +239,8 @@ export default function ClipsFeed() {
               onToggleLike={() => toggleLike(clip)}
               userId={userId}
               profileUrl={profileUrl}
+              admin={admin}
+              onDelete={() => removeClip(clip)}
             />
           ))}
 
@@ -216,8 +282,10 @@ export default function ClipsFeed() {
 // ---------------------------------------------------------------------------
 // A single clip card: player + meta + like + comments.
 // ---------------------------------------------------------------------------
-function ClipCard({ clip, liked, onToggleLike, userId, profileUrl }) {
+function ClipCard({ clip, liked, onToggleLike, userId, profileUrl, admin, onDelete }) {
   const [showComments, setShowComments] = useState(false)
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const [deleting, setDeleting] = useState(false)
   const viewedRef = useRef(false)
 
   const embed = embedUrl(clip.videoUrl)
@@ -290,6 +358,39 @@ function ClipCard({ clip, liked, onToggleLike, userId, profileUrl }) {
           <span>{clip.commentsCount || 0}</span>
         </button>
         <span className="ml-auto text-[11px] text-slate-500">{clip.views || 0} views</span>
+
+        {admin && (
+          confirmDelete ? (
+            <span className="flex items-center gap-1.5">
+              <button
+                onClick={() => {
+                  setDeleting(true)
+                  onDelete()
+                }}
+                disabled={deleting}
+                className="rounded-full bg-rose-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-rose-500 disabled:opacity-50"
+              >
+                {deleting ? 'Deleting…' : 'Delete'}
+              </button>
+              <button
+                onClick={() => setConfirmDelete(false)}
+                disabled={deleting}
+                className="rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-bold text-slate-300 hover:bg-white/15 disabled:opacity-50"
+              >
+                Cancel
+              </button>
+            </span>
+          ) : (
+            <button
+              onClick={() => setConfirmDelete(true)}
+              title="Delete this clip (admin)"
+              aria-label="Delete this clip"
+              className="text-slate-500 transition hover:text-rose-400"
+            >
+              🗑
+            </button>
+          )
+        )}
       </div>
 
       {showComments && (
@@ -394,11 +495,21 @@ function ShareModal({ userId, profileUrl, onClose, onShared }) {
   const [error, setError] = useState('')
   const [uploadProgress, setUploadProgress] = useState(0)
 
+  const pickFile = (chosen) => {
+    if (chosen && chosen.size > MAX_CLIP_BYTES) {
+      setFile(null)
+      setError(`That clip is over ${MAX_CLIP_BYTES / 1024 / 1024}MB. Trim it and try again.`)
+      return
+    }
+    setError('')
+    setFile(chosen)
+  }
+
   const submit = async (e) => {
     e.preventDefault()
     if (busy) return
 
-    let url = videoUrl.trim()
+    const url = videoUrl.trim()
     if (!url && !file) {
       setError('Please provide a video link or upload a file.')
       return
@@ -408,34 +519,27 @@ function ShareModal({ userId, profileUrl, onClose, onShared }) {
     setBusy(true)
 
     try {
-      if (file) {
-        const name = `${Date.now()}_${file.name.replace(/[^a-zA-Z0-9.]/g, '_')}`
-        const storageRef = ref(storage, `gta6/clips/${userId || 'anonymous'}/${name}`)
-        const uploadTask = uploadBytesResumable(storageRef, file)
+      // A picked file goes to the backend, which stores it and publishes the feed
+      // entry in one request. A pasted link only needs the metadata endpoint.
+      const clip = file
+        ? await uploadAndShareClip({
+            file,
+            title: title.trim(),
+            caption: caption.trim(),
+            userId: userId || 'anonymous',
+            username: userId || 'anonymous',
+            userProfileImageUrl: profileUrl,
+            onProgress: setUploadProgress,
+          })
+        : await shareClip({
+            videoUrl: url,
+            title: title.trim(),
+            caption: caption.trim(),
+            userId: userId || 'anonymous',
+            username: userId || 'anonymous',
+            userProfileImageUrl: profileUrl,
+          })
 
-        await new Promise((resolve, reject) => {
-          uploadTask.on(
-            'state_changed',
-            (snapshot) => {
-              const progress = (snapshot.bytesTransferred / snapshot.totalBytes) * 100
-              setUploadProgress(progress)
-            },
-            (err) => reject(err),
-            () => resolve(),
-          )
-        })
-        url = await getDownloadURL(uploadTask.snapshot.ref)
-      }
-
-      const clip = await shareClip({
-        videoUrl: url,
-        title: title.trim(),
-        caption: caption.trim(),
-        userId: userId || 'anonymous',
-        username: userId || 'anonymous',
-        userProfileImageUrl: profileUrl,
-      })
-      
       if (clip) {
         onShared(clip)
       } else {
@@ -443,7 +547,7 @@ function ShareModal({ userId, profileUrl, onClose, onShared }) {
       }
     } catch (err) {
       console.error('[gta6] upload/share failed:', err)
-      setError('Failed to share: ' + err.message)
+      setError(err.message || 'Failed to share your clip. Please try again.')
     } finally {
       setBusy(false)
       setUploadProgress(0)
@@ -489,13 +593,15 @@ function ShareModal({ userId, profileUrl, onClose, onShared }) {
               <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500">Upload Video</label>
               <input
                 type="file"
-                accept="video/*"
-                onChange={(e) => setFile(e.target.files?.[0] || null)}
+                accept="video/mp4,video/quicktime,video/webm,video/*"
+                onChange={(e) => pickFile(e.target.files?.[0] || null)}
                 disabled={busy}
                 className="mt-1 w-full text-xs text-slate-400 file:mr-3 file:rounded-md file:border-0 file:bg-slate-800 file:px-3 file:py-1.5 file:text-xs file:font-bold file:text-slate-300 hover:file:bg-slate-700 cursor-pointer disabled:opacity-50"
               />
               {file && (
-                <p className="mt-1 text-[10px] text-cyan-400 font-medium truncate">Selected: {file.name}</p>
+                <p className="mt-1 truncate text-[10px] font-medium text-cyan-400">
+                  Selected: {file.name} ({(file.size / 1024 / 1024).toFixed(1)}MB)
+                </p>
               )}
             </div>
           )}
@@ -539,7 +645,9 @@ function ShareModal({ userId, profileUrl, onClose, onShared }) {
               />
             </div>
             <p className="mt-1 text-center text-[10px] font-bold text-cyan-400">
-              Uploading... {Math.round(uploadProgress)}%
+              {uploadProgress >= 100
+                ? 'Processing your clip…'
+                : `Uploading… ${Math.round(uploadProgress)}%`}
             </p>
           </div>
         )}

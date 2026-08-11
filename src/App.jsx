@@ -3,6 +3,7 @@ import { TransformWrapper, TransformComponent } from 'react-zoom-pan-pinch'
 import { loadMapData, saveMapData, fetchProgress, saveProgress } from './api/gta6.js'
 import AssistantChat from './components/AssistantChat.jsx'
 import AuthBar from './components/AuthBar.jsx'
+import ClipsFeed from './components/ClipsFeed.jsx'
 import { useAuth } from './contexts/AuthContext.jsx'
 import { loadRoadNetwork, routeThrough, isRoadNetworkReady } from './lib/router.js'
 
@@ -66,6 +67,7 @@ export default function App() {
   const [layers, setLayers] = useState([])
   const [selected, setSelected] = useState(null)
   const [panelOpen, setPanelOpen] = useState(false)
+  const [mobileTab, setMobileTab] = useState('map')
   const [scale, setScale] = useState(1)
   // User's location in native map-space coords ({ x, y }), or null if unset.
   const [userLocation, setUserLocation] = useState(null)
@@ -77,6 +79,7 @@ export default function App() {
   // Drawer marker-adding: which layer sections are expanded, the in-progress
   // "add" input, and the pending placement (layer + name) awaiting a map tap.
   const [expandedLayers, setExpandedLayers] = useState(() => new Set())
+  const [visibleLayerIds, setVisibleLayerIds] = useState(() => new Set(MARKER_TYPES.map((t) => t.id)))
   const [saving, setSaving] = useState(false)
   // Details dialog for a marker being created after a map tap:
   // { x, y, type, name, note, missionStep, missionSubtype } or null.
@@ -99,6 +102,7 @@ export default function App() {
     w: typeof window !== 'undefined' ? window.innerWidth : 0,
     h: typeof window !== 'undefined' ? window.innerHeight : 0,
   }))
+  const isMobile = vp.w > 0 && vp.w < 1024
   const apiRef = useRef(null)
 
   // Track completed markers locally for this user only.
@@ -135,6 +139,21 @@ export default function App() {
       cancelled = true
     }
   }, [])
+
+  useEffect(() => {
+    if (!layers.length) return
+    setVisibleLayerIds((prev) => {
+      const next = new Set(prev)
+      let changed = false
+      for (const layer of layers) {
+        if (!next.has(layer.id)) {
+          next.add(layer.id)
+          changed = true
+        }
+      }
+      return changed ? next : prev
+    })
+  }, [layers])
 
   // Load the road network once so AI routes can follow roads.
   useEffect(() => {
@@ -202,6 +221,28 @@ export default function App() {
     setFocusId('')
     setHighlightIds(new Set())
   }, [])
+
+  const toggleLayerVisibility = useCallback((layerId) => {
+    setVisibleLayerIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(layerId)) next.delete(layerId)
+      else next.add(layerId)
+      return next
+    })
+  }, [])
+
+  const layerVisibilityOptions = useMemo(() => {
+    const base = MARKER_TYPES.map((t) => ({
+      id: t.id,
+      label: t.label,
+      icon: t.icon || '•',
+      color: t.color,
+    }))
+    const extra = layers
+      .filter((layer) => !base.some((opt) => opt.id === layer.id))
+      .map((layer) => ({ id: layer.id, label: layer.label || layer.id, icon: '•', color: layer.color || '#94a3b8' }))
+    return [...base, ...extra]
+  }, [layers])
 
   // Apply a `map` directive from the guide: resolve ids to coordinates, set the
   // ordered route, focus and highlights. Ids not present in the data are
@@ -299,10 +340,18 @@ export default function App() {
   }, [])
   // Fly to a marker and select it (from the drawer list).
   const focusItem = useCallback((item, layer) => {
+    setVisibleLayerIds((prev) => {
+      if (prev.has(layer.id)) return prev
+      const next = new Set(prev)
+      next.add(layer.id)
+      return next
+    })
     setSelected({ item, layer })
     setPanelOpen(false)
-    const el = document.getElementById(`marker-${item.id}`)
-    if (el && apiRef.current) requestAnimationFrame(() => apiRef.current.zoomToElement(el, 6, 600))
+    requestAnimationFrame(() => {
+      const el = document.getElementById(`marker-${item.id}`)
+      if (el && apiRef.current) apiRef.current.zoomToElement(el, 6, 600)
+    })
   }, [])
   // Persist the current layers to the shared gta6 node (best-effort), preserving
   // any fields the editor doesn't surface (tiles, etc.).
@@ -375,21 +424,22 @@ export default function App() {
   }, [completedMarkers, userId, selected])
 
   return (
-    <div className="app-root bg-slate-950" style={vp.h ? { height: `${vp.h}px` } : undefined}>
-      <TransformWrapper
-        ref={apiRef}
-        minScale={1}
-        maxScale={30}
-        initialScale={1}
-        centerOnInit
-        limitToBounds
-        centerZoomedOut
-        wheel={{ step: 0.15 }}
-        doubleClick={{ mode: 'zoomIn', step: 0.7 }}
-        pinch={{ step: 5 }}
-        panning={{ velocityDisabled: false }}
-        onTransformed={(ref) => setScale(ref.state.scale)}
-      >
+    <div className="app-root bg-slate-950 flex flex-col lg:flex-row" style={vp.h ? { minHeight: `${vp.h}px` } : undefined}>
+      <div className={`relative flex-1 min-w-0 overflow-hidden ${isMobile && mobileTab === 'clips' ? 'hidden' : ''}`}>
+          <TransformWrapper
+            ref={apiRef}
+            minScale={1}
+            maxScale={30}
+            initialScale={1}
+            centerOnInit
+            limitToBounds
+            centerZoomedOut
+            wheel={{ step: 0.15 }}
+            doubleClick={{ mode: 'zoomIn', step: 0.7 }}
+            pinch={{ step: 5 }}
+            panning={{ velocityDisabled: false }}
+            onTransformed={(ref) => setScale(ref.state.scale)}
+          >
         {({ zoomIn, zoomOut, resetTransform }) => (
           <>
             <TransformComponent
@@ -604,8 +654,10 @@ export default function App() {
                   </div>
                 )}
 
-                {layers.map((layer) =>
-                  (layer.items || []).map((item) => {
+                {layers
+                  .filter((layer) => visibleLayerIds.has(layer.id))
+                  .flatMap((layer) => (layer.items || []).map((item) => ({ item, layer })))
+                  .map(({ item, layer }) => {
                     if (completedMarkers.has(item.id)) return null
                     const left = (item.x / mapSize.width) * 100
                     const top = (item.y / mapSize.height) * 100
@@ -693,8 +745,7 @@ export default function App() {
                         )}
                       </button>
                     )
-                  })
-                )}
+                  })}
               </div>
             </TransformComponent>
 
@@ -926,7 +977,42 @@ export default function App() {
               >
                 ➕ Add marker to map
               </button>
-
+ 
+              <div className="mb-4 rounded-2xl border border-white/10 bg-slate-800/70 p-3 text-slate-100">
+                <div className="mb-3 flex items-center gap-2 text-[10px] font-semibold uppercase tracking-widest text-slate-400">
+                  <span className="inline-block rounded-full bg-slate-700 px-2 py-0.5 text-[10px] font-black text-white">
+                    Filter
+                  </span>
+                  Show on map
+                </div>
+                <div className="grid gap-2">
+                  {layerVisibilityOptions.map((opt) => {
+                    const isVisible = visibleLayerIds.has(opt.id)
+                    return (
+                      <button
+                        key={opt.id}
+                        onClick={() => toggleLayerVisibility(opt.id)}
+                        className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left text-sm transition-colors ${
+                          isVisible
+                            ? 'border-cyan-400 bg-cyan-500/10 text-slate-100 hover:bg-cyan-500/15'
+                            : 'border-white/10 bg-slate-900 text-slate-400 hover:bg-white/5'
+                        }`}
+                      >
+                        <span className="flex items-center gap-2">
+                          <span className="text-base">{opt.icon}</span>
+                          <span>{opt.label}</span>
+                        </span>
+                        <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                          isVisible ? 'bg-cyan-400 text-slate-950' : 'bg-slate-700 text-slate-300'
+                        }`}>
+                          {isVisible ? 'On' : 'Off'}
+                        </span>
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+ 
               {/* Missions: dedicated list of every mission. Tapping the name flies
                   the map to it; the checkbox toggles completion, which takes the
                   marker off the map (completed ones stay listed here, dimmed, so
@@ -1158,6 +1244,7 @@ export default function App() {
         </div>
       )}
 
+
       {/* New-marker details dialog (opens after placing the point). */}
       {markerDialog && (
         <div className="fixed inset-0 z-[1200] flex items-center justify-center bg-black/60 p-4">
@@ -1297,5 +1384,39 @@ export default function App() {
         isVisible={!selected && !markerDialog && !panelOpen}
       />
     </div>
+
+    {isMobile && (
+      <div className="fixed right-3 top-[140px] z-[1100] flex rounded-full bg-slate-900/90 p-1 shadow-lg ring-1 ring-white/10 backdrop-blur lg:hidden">
+        <button
+          onClick={() => setMobileTab('map')}
+          className={`rounded-full px-4 py-2 text-sm font-bold transition ${
+            mobileTab === 'map'
+              ? 'bg-slate-100 text-slate-950 shadow'
+              : 'text-slate-300 hover:text-white'
+          }`}
+        >
+          🗺 Map
+        </button>
+        <button
+          onClick={() => setMobileTab('clips')}
+          className={`rounded-full px-4 py-2 text-sm font-bold transition ${
+            mobileTab === 'clips'
+              ? 'bg-slate-100 text-slate-950 shadow'
+              : 'text-slate-300 hover:text-white'
+          }`}
+        >
+          🎬 Clips
+        </button>
+      </div>
+    )}
+
+    {isMobile && mobileTab === 'clips' && (
+      <ClipsFeed onClose={() => setMobileTab('map')} />
+    )}
+
+    <aside className="hidden lg:flex w-[420px] flex-shrink-0 flex-col border-l border-white/10 bg-slate-950/95">
+      <ClipsFeed inline />
+    </aside>
+  </div>
   )
 }

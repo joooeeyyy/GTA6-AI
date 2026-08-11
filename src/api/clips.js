@@ -49,6 +49,126 @@ export async function shareClip({ videoUrl, title, caption, userId, username, us
   }
 }
 
+/** Biggest clip the backend will take (mirrors MAX_CLIP_BYTES in GTA6VideoController). */
+export const MAX_CLIP_BYTES = 200 * 1024 * 1024
+
+/**
+ * Upload a clip file and publish it to the feed in one request. The backend puts
+ * the file in Cloudflare R2 / Cloudinary and returns the created clip, so we never
+ * hand a storage provider's SDK to the browser.
+ *
+ * @param {object} opts
+ * @param {File} opts.file the video file to upload
+ * @param {(percent: number) => void} [opts.onProgress] 0–100 upload progress
+ * @returns {Promise<object>} the created clip
+ * @throws {Error} with a human-readable message when the upload is rejected
+ */
+export function uploadAndShareClip({
+  file,
+  title,
+  caption,
+  userId,
+  username,
+  userProfileImageUrl,
+  onProgress,
+}) {
+  if (!file) return Promise.reject(new Error('Please choose a video file.'))
+  if (file.size > MAX_CLIP_BYTES) {
+    return Promise.reject(new Error(`That clip is over ${MAX_CLIP_BYTES / 1024 / 1024}MB. Trim it and try again.`))
+  }
+
+  const form = new FormData()
+  form.append('file', file)
+  // Only send fields that have a value — the backend treats missing and blank alike,
+  // but this keeps the request tidy.
+  for (const [key, value] of Object.entries({ title, caption, userId, username, userProfileImageUrl })) {
+    if (value) form.append(key, value)
+  }
+
+  // XMLHttpRequest rather than fetch: it's the only way to get upload progress,
+  // and a clip can take a while on a home connection.
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    xhr.open('POST', API.gta6.videoUploadAndShare)
+    xhr.responseType = 'json'
+
+    if (onProgress) {
+      xhr.upload.onprogress = (e) => {
+        if (e.lengthComputable) onProgress((e.loaded / e.total) * 100)
+      }
+    }
+
+    xhr.onload = () => {
+      const body = parseBody(xhr)
+      if (xhr.status >= 200 && xhr.status < 300 && body?.videoId) {
+        resolve(body)
+      } else {
+        reject(new Error(body?.error || `Upload failed (HTTP ${xhr.status}).`))
+      }
+    }
+    xhr.onerror = () => reject(new Error('Network error while uploading. Check your connection.'))
+    xhr.onabort = () => reject(new Error('Upload cancelled.'))
+    xhr.ontimeout = () => reject(new Error('Upload timed out.'))
+
+    xhr.send(form)
+  })
+}
+
+/**
+ * Upload a clip file without publishing it, for callers that want the URL first.
+ * @returns {Promise<{ videoUrl: string, publicId: string, provider: string }>}
+ */
+export async function uploadClipFile(file) {
+  const form = new FormData()
+  form.append('file', file)
+  const res = await fetch(API.gta6.videoUpload, { method: 'POST', body: form })
+  const data = await res.json().catch(() => null)
+  if (!res.ok || !data?.videoUrl) {
+    throw new Error(data?.error || `Upload failed (HTTP ${res.status}).`)
+  }
+  return data
+}
+
+// `responseType = 'json'` gives us a parsed object on success, but error bodies from
+// a proxy hop can still arrive as text — fall back to parsing by hand.
+function parseBody(xhr) {
+  if (xhr.response && typeof xhr.response === 'object') return xhr.response
+  try {
+    return JSON.parse(xhr.responseText)
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Delete a clip (admin only). Removes the Firestore doc and its comments, taking
+ * the clip out of the feed. The uploaded file itself stays in R2 — this unlists,
+ * it doesn't scrub storage.
+ *
+ * Returns a tagged result rather than a bare boolean so the caller can react to
+ * *why* it failed — a rejected token needs a re-prompt, a 404 does not.
+ *
+ * @param {string} videoId
+ * @param {string} [token] admin token for the X-Gta6-Admin-Token header
+ * @returns {Promise<{ ok: boolean, unauthorized?: boolean, notFound?: boolean, error?: string }>}
+ */
+export async function deleteClip(videoId, token) {
+  try {
+    const res = await fetch(API.gta6.video(videoId), {
+      method: 'DELETE',
+      headers: token ? { 'X-Gta6-Admin-Token': token } : undefined,
+    })
+    if (res.ok) return { ok: true }
+    if (res.status === 401 || res.status === 403) return { ok: false, unauthorized: true }
+    if (res.status === 404) return { ok: false, notFound: true }
+    const data = await res.json().catch(() => null)
+    return { ok: false, error: data?.error || `Delete failed (HTTP ${res.status}).` }
+  } catch (err) {
+    console.warn('[gta6] clip delete failed:', err.message)
+    return { ok: false, error: 'Network error while deleting. Check your connection.' }
+  }
+}
+
 /** Like / unlike / count-a-view on a clip. Fire-and-forget; resolves to bool. */
 export async function likeClip(id) {
   return bump(API.gta6.videoLike(id))
