@@ -28,6 +28,11 @@
 //   POST /api/v1/gta6/videos/upload            → { ok, publicId, videoUrl, provider }
 //   POST /api/v1/gta6/videos/upload-and-share  → uploads + publishes → created clip
 //
+// Site traffic — the pages report their own views, the dashboard reads the rollup:
+//   POST /api/v1/gta6/visits         → body { page } → 204, public
+//   GET  /api/v1/gta6/visits/daily   → ?days=30, admin only → { totalPageviews,
+//                                      totalUniques, pageTotals, rows: [...] }
+//
 // userId is the email prefix (MatrendAiMain convention).
 //
 // Local serverless functions (NOT proxied to the backend; served by Vercel):
@@ -54,6 +59,8 @@ export const API = {
     videoComments: (id) => `/api/v1/gta6/videos/${encodeURIComponent(id)}/comments`,
     videoUpload: `${BACKEND_URL}/api/v1/gta6/videos/upload`,
     videoUploadAndShare: `${BACKEND_URL}/api/v1/gta6/videos/upload-and-share`,
+    visits: '/api/v1/gta6/visits',
+    visitsDaily: '/api/v1/gta6/visits/daily',
   },
   ai: {
     chat: '/api/chat',
