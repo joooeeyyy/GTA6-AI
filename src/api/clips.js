@@ -140,6 +140,35 @@ function parseBody(xhr) {
   }
 }
 
+/**
+ * Delete a clip (admin only). Removes the Firestore doc and its comments, taking
+ * the clip out of the feed. The uploaded file itself stays in R2 — this unlists,
+ * it doesn't scrub storage.
+ *
+ * Returns a tagged result rather than a bare boolean so the caller can react to
+ * *why* it failed — a rejected token needs a re-prompt, a 404 does not.
+ *
+ * @param {string} videoId
+ * @param {string} [token] admin token for the X-Gta6-Admin-Token header
+ * @returns {Promise<{ ok: boolean, unauthorized?: boolean, notFound?: boolean, error?: string }>}
+ */
+export async function deleteClip(videoId, token) {
+  try {
+    const res = await fetch(API.gta6.video(videoId), {
+      method: 'DELETE',
+      headers: token ? { 'X-Gta6-Admin-Token': token } : undefined,
+    })
+    if (res.ok) return { ok: true }
+    if (res.status === 401 || res.status === 403) return { ok: false, unauthorized: true }
+    if (res.status === 404) return { ok: false, notFound: true }
+    const data = await res.json().catch(() => null)
+    return { ok: false, error: data?.error || `Delete failed (HTTP ${res.status}).` }
+  } catch (err) {
+    console.warn('[gta6] clip delete failed:', err.message)
+    return { ok: false, error: 'Network error while deleting. Check your connection.' }
+  }
+}
+
 /** Like / unlike / count-a-view on a clip. Fire-and-forget; resolves to bool. */
 export async function likeClip(id) {
   return bump(API.gta6.videoLike(id))

@@ -4,6 +4,19 @@
 // JSON fallback — Firestore is the single source of truth.
 import { API } from '../config/api'
 import bundledMissions from '../data/missions.json'
+import { getAdminToken } from '../lib/adminToken.js'
+
+// Admin writes (map + missions) are guarded by the same GTA6_ADMIN_TOKEN as clip
+// deletion. While that env var is unset on the backend the header is ignored, so
+// sending it costs nothing — but once it *is* set, these saves keep working instead
+// of silently 401-ing.
+function adminHeaders() {
+  const token = getAdminToken()
+  return {
+    'Content-Type': 'application/json',
+    ...(token ? { 'X-Gta6-Admin-Token': token } : {}),
+  }
+}
 
 // ---------------------------------------------------------------------------
 // Shared map data — GET/PUT /api/v1/gta6/map (backed by Firestore gta6/map)
@@ -56,7 +69,7 @@ export async function saveMapData(config) {
   try {
     const res = await fetch(API.gta6.map, {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
+      headers: adminHeaders(),
       body: JSON.stringify(config),
     })
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
@@ -94,7 +107,7 @@ export async function saveMissions(missionsDoc) {
   try {
     const res = await fetch(API.gta6.missions, {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
+      headers: adminHeaders(),
       body: JSON.stringify(missionsDoc),
     })
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
