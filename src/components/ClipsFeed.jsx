@@ -3,6 +3,7 @@ import { useAuth } from '../contexts/AuthContext.jsx'
 import { isAdmin } from '../config/admin.js'
 import { track } from '../firebase.js'
 import { getAdminToken, setAdminToken } from '../lib/adminToken.js'
+import { recordVisit } from '../api/visits.js'
 import {
   fetchClips,
   shareClip,
@@ -109,6 +110,9 @@ export default function ClipsFeed({ inline = false, onClose }) {
 
   useEffect(() => {
     load(true)
+    // The clips feed isn't its own route (sidebar on desktop, tab on mobile), so
+    // main.jsx can't report it — count it when it actually gets mounted.
+    recordVisit('clips')
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 

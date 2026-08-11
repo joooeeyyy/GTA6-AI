@@ -8,6 +8,9 @@ import {
   loadMissions,
   saveMissions,
 } from '../api/gta6.js'
+import { fetchClips, deleteClip } from '../api/clips.js'
+import { fetchVisitStats } from '../api/visits.js'
+import { getAdminToken, setAdminToken } from '../lib/adminToken.js'
 import { API } from '../config/api.js'
 import AuthBar from '../components/AuthBar.jsx'
 import { storage } from '../firebase.js'
@@ -588,6 +591,12 @@ export default function AdminDashboard() {
               Save missions to gta6 node
             </button>
           </Section>
+
+          {/* Site traffic */}
+          <TrafficPanel />
+
+          {/* Community clips moderation */}
+          <ClipsPanel onStatus={setStatus} />
         </div>
       </div>
 
@@ -792,6 +801,298 @@ function moveItem(config, itemId, x, y) {
 
 const inputCls =
   'w-full rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-sm placeholder:text-slate-500 focus:border-cyan-400 focus:outline-none'
+
+// ---------------------------------------------------------------------------
+// Site traffic. Two headline numbers plus daily visits.
+//
+// One series, not two: uniques are a subset of visits, so stacking them would
+// double-count and a second axis is never the answer. Uniques live in the tile
+// and the hover readout instead. Bar fill is cyan-600 (#0891b2) — the step that
+// clears the dark-surface lightness band and 3:1 contrast against slate-900;
+// cyan-400 is too light for a fill and fails both.
+// ---------------------------------------------------------------------------
+const RANGES = [7, 30, 90]
+
+function TrafficPanel() {
+  const [days, setDays] = useState(30)
+  const [stats, setStats] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [denied, setDenied] = useState(false)
+  const [hovered, setHovered] = useState(null)
+
+  const load = async (range = days, token = getAdminToken()) => {
+    setLoading(true)
+    const data = await fetchVisitStats({ days: range, token })
+    setStats(data)
+    setDenied(data === null)
+    setLoading(false)
+  }
+
+  useEffect(() => {
+    load(days)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [days])
+
+  const promptForToken = async () => {
+    const entered = window.prompt('Paste GTA6_ADMIN_TOKEN to read visitor stats:')
+    if (entered && entered.trim()) {
+      setAdminToken(entered)
+      await load(days, entered.trim())
+    }
+  }
+
+  const rows = stats?.rows || []
+  const peak = rows.reduce((max, r) => Math.max(max, r.pageviews || 0), 0)
+  const active = hovered !== null ? rows[hovered] : null
+  const hasTraffic = peak > 0
+
+  return (
+    <Section title="Site traffic">
+      {/* Range filter — one row above the chart. */}
+      <div className="flex items-center gap-1.5">
+        {RANGES.map((r) => (
+          <button
+            key={r}
+            onClick={() => setDays(r)}
+            className={`rounded-full px-2.5 py-1 text-[11px] font-bold ring-1 transition ${
+              r === days
+                ? 'bg-slate-700 text-slate-100 ring-cyan-400'
+                : 'bg-slate-800/60 text-slate-400 ring-white/10 hover:text-slate-200'
+            }`}
+          >
+            {r}d
+          </button>
+        ))}
+        <button
+          onClick={() => load()}
+          className="ml-auto text-[11px] font-bold text-cyan-400 hover:underline"
+        >
+          Refresh
+        </button>
+      </div>
+
+      {denied ? (
+        <div className="mt-3 rounded-lg bg-slate-800/70 px-3 py-2.5">
+          <p className="text-[11px] text-slate-300">
+            Visitor stats need the admin token (or the backend isn&apos;t reachable).
+          </p>
+          <button
+            onClick={promptForToken}
+            className="mt-2 rounded-lg bg-cyan-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-cyan-500"
+          >
+            Enter admin token
+          </button>
+        </div>
+      ) : (
+        <>
+          {/* Headline numbers. Plain ink, never the series colour. */}
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            <StatTile label="Visits" value={stats?.totalPageviews} loading={loading} />
+            <StatTile label="Unique visitors" value={stats?.totalUniques} loading={loading} />
+          </div>
+
+          {/* Daily bars. Hover reads out the exact day. */}
+          <div className="mt-3 rounded-xl bg-slate-900 p-3">
+            <div className="flex items-baseline justify-between">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                Visits per day
+              </p>
+              <p className="text-[10px] text-slate-400">
+                {active
+                  ? `${active.date} · ${active.pageviews} visits · ${active.uniques} unique`
+                  : `peak ${peak}`}
+              </p>
+            </div>
+
+            {hasTraffic ? (
+              <div
+                className="mt-2 flex h-24 items-end gap-[2px]"
+                onMouseLeave={() => setHovered(null)}
+              >
+                {rows.map((row, i) => {
+                  const pct = peak ? Math.round((row.pageviews / peak) * 100) : 0
+                  return (
+                    <button
+                      key={row.date}
+                      onMouseEnter={() => setHovered(i)}
+                      onFocus={() => setHovered(i)}
+                      title={`${row.date}: ${row.pageviews} visits, ${row.uniques} unique`}
+                      aria-label={`${row.date}: ${row.pageviews} visits, ${row.uniques} unique visitors`}
+                      className="group flex h-full flex-1 items-end"
+                    >
+                      <span
+                        style={{ height: `${pct}%` }}
+                        className={`w-full rounded-t-[4px] transition-colors ${
+                          hovered === i ? 'bg-cyan-400' : 'bg-cyan-600'
+                        }`}
+                      />
+                    </button>
+                  )
+                })}
+              </div>
+            ) : (
+              <p className="mt-3 text-[11px] text-slate-500">
+                {loading ? 'Loading…' : 'No visits recorded in this window yet.'}
+              </p>
+            )}
+
+            {/* Recessive axis: only the endpoints get labels. */}
+            {rows.length > 1 && (
+              <div className="mt-1.5 flex justify-between border-t border-white/10 pt-1 text-[9px] text-slate-500">
+                <span>{rows[0].date.slice(5)}</span>
+                <span>{rows[rows.length - 1].date.slice(5)}</span>
+              </div>
+            )}
+          </div>
+
+          {/* Which pages the visits landed on. */}
+          {stats && Object.keys(stats.pageTotals || {}).length > 0 && (
+            <div className="mt-2 space-y-1">
+              {Object.entries(stats.pageTotals)
+                .sort((a, b) => b[1] - a[1])
+                .map(([page, count]) => (
+                  <div key={page} className="flex items-center justify-between text-[11px]">
+                    <span className="text-slate-400">{page}</span>
+                    <span className="font-bold text-slate-200">{count}</span>
+                  </div>
+                ))}
+            </div>
+          )}
+        </>
+      )}
+    </Section>
+  )
+}
+
+function StatTile({ label, value, loading }) {
+  return (
+    <div className="rounded-xl bg-slate-900 px-3 py-2.5">
+      <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">{label}</p>
+      <p className="mt-0.5 text-xl font-black tabular-nums text-slate-100">
+        {loading && value == null ? '—' : (value ?? 0).toLocaleString()}
+      </p>
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Community clips moderation — list what's in the feed and remove clips.
+// ---------------------------------------------------------------------------
+function ClipsPanel({ onStatus }) {
+  const [clips, setClips] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [busyId, setBusyId] = useState(null)
+  const [confirmId, setConfirmId] = useState(null)
+
+  const load = async () => {
+    setLoading(true)
+    const { videos } = await fetchClips({ limit: 50 })
+    setClips(videos)
+    setLoading(false)
+  }
+
+  useEffect(() => {
+    load()
+  }, [])
+
+  const remove = async (clip) => {
+    const id = clip.videoId
+    setBusyId(id)
+    let result = await deleteClip(id, getAdminToken())
+    if (result.unauthorized) {
+      const entered = window.prompt('Paste GTA6_ADMIN_TOKEN to delete clips:')
+      if (entered && entered.trim()) {
+        setAdminToken(entered)
+        result = await deleteClip(id, entered.trim())
+      }
+    }
+    setBusyId(null)
+    setConfirmId(null)
+
+    if (result.ok || result.notFound) {
+      setClips((prev) => prev.filter((c) => c.videoId !== id))
+      onStatus?.('Clip deleted. The video file stays in R2 — this unlists it. ✓')
+    } else {
+      onStatus?.(
+        result.unauthorized
+          ? 'Admin token rejected — clip not deleted.'
+          : `Delete failed: ${result.error}`,
+      )
+    }
+  }
+
+  return (
+    <Section title={`Community clips (${clips.length})`}>
+      <div className="flex items-center justify-between">
+        <p className="text-[11px] text-slate-400">
+          Deleting removes the clip and its comments from the feed.
+        </p>
+        <button onClick={load} className="text-[11px] font-bold text-cyan-400 hover:underline">
+          Refresh
+        </button>
+      </div>
+
+      {loading && <p className="mt-2 text-[11px] text-slate-500">Loading clips…</p>}
+      {!loading && clips.length === 0 && (
+        <p className="mt-2 text-[11px] text-slate-500">No clips have been shared yet.</p>
+      )}
+
+      <div className="mt-2 space-y-1.5">
+        {clips.map((clip) => (
+          <div key={clip.videoId} className="rounded-lg bg-slate-800/70 px-2.5 py-2">
+            <div className="flex items-start gap-2">
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-[12px] font-bold text-slate-100">
+                  {clip.title || '(untitled clip)'}
+                </p>
+                <p className="truncate text-[10px] text-slate-400">
+                  {clip.username || clip.userId || 'anonymous'} ·{' '}
+                  {clip.createdAt ? new Date(clip.createdAt).toLocaleDateString() : 'unknown date'} ·{' '}
+                  {clip.views || 0} views · {clip.likes || 0} likes
+                </p>
+                <a
+                  href={clip.videoUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="block truncate text-[10px] text-cyan-400 hover:underline"
+                >
+                  {clip.videoUrl}
+                </a>
+              </div>
+
+              {confirmId === clip.videoId ? (
+                <div className="flex shrink-0 flex-col gap-1">
+                  <button
+                    onClick={() => remove(clip)}
+                    disabled={busyId === clip.videoId}
+                    className="rounded bg-rose-600 px-2 py-0.5 text-[10px] font-bold text-white hover:bg-rose-500 disabled:opacity-50"
+                  >
+                    {busyId === clip.videoId ? '…' : 'Delete'}
+                  </button>
+                  <button
+                    onClick={() => setConfirmId(null)}
+                    disabled={busyId === clip.videoId}
+                    className="rounded bg-white/10 px-2 py-0.5 text-[10px] font-bold text-slate-300 hover:bg-white/15"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              ) : (
+                <button
+                  onClick={() => setConfirmId(clip.videoId)}
+                  title="Delete this clip"
+                  className="shrink-0 text-slate-500 hover:text-rose-400"
+                >
+                  🗑
+                </button>
+              )}
+            </div>
+          </div>
+        ))}
+      </div>
+    </Section>
+  )
+}
 
 function Section({ title, children }) {
   return (
