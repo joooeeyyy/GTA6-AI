@@ -1,12 +1,16 @@
-// Community links shown across the app (currently the Discord CTA on each clip).
+// Community links shown across the app: the floating button on the map (App.jsx)
+// and the CTA on each clip card (ClipsFeed.jsx). Both read from here so the invite
+// exists in exactly one place — it was previously hardcoded in App.jsx, which is
+// the sort of thing that quietly goes stale in one spot after a server rotates.
 //
-// Set the invite here, or override per-environment with VITE_DISCORD_INVITE — this
-// is a public invite link, not a secret, so shipping it in the bundle is fine
-// (unlike the admin token, which deliberately never goes in a VITE_ var).
+// Override per-environment with VITE_DISCORD_INVITE. This is a public invite link,
+// not a secret, so inlining it in the bundle is fine (unlike the admin token,
+// which deliberately never goes in a VITE_ var).
 //
-// Leave it empty and the button simply doesn't render. That's on purpose: a
+// Set it to '' and the buttons simply don't render. That's on purpose: a
 // "Join Discord" button that 404s is worse than no button.
-const CONFIGURED_INVITE = import.meta.env?.VITE_DISCORD_INVITE || ''
+const CONFIGURED_INVITE =
+  import.meta.env?.VITE_DISCORD_INVITE || 'https://discord.gg/aurrjp6Du'
 
 /**
  * True for a real Discord invite. Guards against a typo'd or wrong-host link

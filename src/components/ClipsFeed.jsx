@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useAuth } from '../contexts/AuthContext.jsx'
 import { isAdmin } from '../config/admin.js'
 import { DISCORD_INVITE } from '../config/community.js'
+import DiscordIcon from './DiscordIcon.jsx'
 import { track } from '../firebase.js'
 import { getAdminToken, setAdminToken } from '../lib/adminToken.js'
 import { recordVisit } from '../api/visits.js'
@@ -436,9 +437,9 @@ function ClipCard({ clip, liked, onToggleLike, userId, profileUrl, admin, onDele
               target="_blank"
               rel="noopener noreferrer"
               onClick={() => track('gta6_discord_click', { videoId: clip.videoId })}
-              className="flex items-center justify-center gap-2 rounded-lg bg-[#5865f2] px-3 py-2 text-sm font-bold text-white transition hover:bg-[#6d78f5]"
+              className="flex items-center justify-center gap-2 rounded-lg bg-[#5865F2] px-3 py-2 text-sm font-bold text-white transition hover:bg-[#4752C4]"
             >
-              <span aria-hidden="true">💬</span>
+              <DiscordIcon className="h-4 w-4" />
               <span>Join Discord</span>
             </a>
           )}
