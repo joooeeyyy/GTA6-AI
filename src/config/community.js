@@ -10,7 +10,7 @@
 // Set it to '' and the buttons simply don't render. That's on purpose: a
 // "Join Discord" button that 404s is worse than no button.
 const CONFIGURED_INVITE =
-  import.meta.env?.VITE_DISCORD_INVITE || 'https://discord.gg/aurrjp6Du'
+  import.meta.env?.VITE_DISCORD_INVITE || 'https://discord.gg/qBrhByfZy'
 
 /**
  * True for a real Discord invite. Guards against a typo'd or wrong-host link
