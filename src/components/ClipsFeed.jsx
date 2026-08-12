@@ -43,38 +43,98 @@ function timeAgo(ms) {
   return new Date(ms).toLocaleDateString()
 }
 
-// Turn a YouTube/youtu.be/Streamable link into an embeddable URL. Returns null
-// for anything else (we fall back to a native <video> element).
-function embedUrl(url) {
-  if (!url) return null
+// Twitch refuses to render an embed unless the embedding page's hostname is
+// declared in `parent`. Reading it from the live location means every alias
+// (gta6map-hack, gta6-map-theta, the project URLs) and localhost all work with no
+// hardcoded list to keep in sync — get this wrong and the player shows a blank
+// "content unavailable" frame rather than an error.
+const embedParent = () => (typeof window === 'undefined' ? '' : window.location.hostname)
+
+/**
+ * Work out how to present a shared link.
+ *
+ * @returns {{ kind: 'youtube'|'twitch'|'streamable'|'file'|'link',
+ *             embedSrc?: string, channelUrl?: string, live?: boolean }}
+ *   `embedSrc` is an iframe source; absent means fall back to a link or <video>.
+ *   `channelUrl` is the streamer's Twitch page, for the "Watch on Twitch" button.
+ */
+function resolveMedia(url) {
+  if (!url) return { kind: 'link' }
   try {
     const u = new URL(url)
     const host = u.hostname.replace(/^www\./, '')
+    const parts = u.pathname.split('/').filter(Boolean)
+
     if (host === 'youtu.be') {
-      const id = u.pathname.slice(1)
-      return id ? `https://www.youtube.com/embed/${id}` : null
+      const id = parts[0]
+      if (id) return { kind: 'youtube', embedSrc: `https://www.youtube.com/embed/${id}` }
     }
     if (host === 'youtube.com' || host === 'm.youtube.com') {
       if (u.pathname === '/watch') {
         const id = u.searchParams.get('v')
-        return id ? `https://www.youtube.com/embed/${id}` : null
+        if (id) return { kind: 'youtube', embedSrc: `https://www.youtube.com/embed/${id}` }
       }
-      if (u.pathname.startsWith('/shorts/')) {
-        return `https://www.youtube.com/embed/${u.pathname.split('/')[2]}`
+      if (parts[0] === 'shorts' && parts[1]) {
+        return { kind: 'youtube', embedSrc: `https://www.youtube.com/embed/${parts[1]}` }
       }
-      if (u.pathname.startsWith('/embed/')) return url
+      if (parts[0] === 'embed') return { kind: 'youtube', embedSrc: url }
     }
     if (host === 'streamable.com') {
-      const id = u.pathname.split('/')[1]
-      return id ? `https://streamable.com/e/${id}` : null
+      const id = parts[0]
+      if (id) return { kind: 'streamable', embedSrc: `https://streamable.com/e/${id}` }
+    }
+
+    // --- Twitch ---------------------------------------------------------------
+    // Three shapes, three different players: a live channel, a saved VOD, and a
+    // clip (which lives on its own embed host).
+    const parent = embedParent()
+    if (host === 'clips.twitch.tv' && parts[0]) {
+      return {
+        kind: 'twitch',
+        embedSrc: `https://clips.twitch.tv/embed?clip=${encodeURIComponent(parts[0])}&parent=${parent}&autoplay=false`,
+        channelUrl: url,
+      }
+    }
+    if (host === 'twitch.tv' || host === 'm.twitch.tv') {
+      // /<login>/clip/<slug>
+      if (parts[1] === 'clip' && parts[2]) {
+        return {
+          kind: 'twitch',
+          embedSrc: `https://clips.twitch.tv/embed?clip=${encodeURIComponent(parts[2])}&parent=${parent}&autoplay=false`,
+          channelUrl: `https://www.twitch.tv/${parts[0]}`,
+        }
+      }
+      // /videos/<id>
+      if (parts[0] === 'videos' && /^\d+$/.test(parts[1] || '')) {
+        return {
+          kind: 'twitch',
+          embedSrc: `https://player.twitch.tv/?video=${parts[1]}&parent=${parent}&autoplay=false`,
+          channelUrl: url,
+        }
+      }
+      // /<login> — a live channel. Muted, because an unmuted stream starting on
+      // its own in a scrolling feed is hostile.
+      if (parts.length === 1) {
+        return {
+          kind: 'twitch',
+          live: true,
+          embedSrc: `https://player.twitch.tv/?channel=${encodeURIComponent(parts[0])}&parent=${parent}&autoplay=false&muted=true`,
+          channelUrl: `https://www.twitch.tv/${parts[0]}`,
+        }
+      }
+    }
+    if (host === 'player.twitch.tv') {
+      // Already a player URL; make sure it names *our* host as the parent.
+      u.searchParams.set('parent', parent)
+      return { kind: 'twitch', embedSrc: u.toString(), channelUrl: url }
     }
   } catch {
     /* not a URL we recognise */
   }
-  return null
-}
 
-const isDirectVideo = (url) => /\.(mp4|webm|ogg|mov)(\?.*)?$/i.test(url || '')
+  if (/\.(mp4|webm|ogg|mov)(\?.*)?$/i.test(url)) return { kind: 'file' }
+  return { kind: 'link' }
+}
 
 export default function ClipsFeed({ inline = false, onClose }) {
   const { userId, user } = useAuth()
@@ -292,8 +352,15 @@ function ClipCard({ clip, liked, onToggleLike, userId, profileUrl, admin, onDele
   const [deleting, setDeleting] = useState(false)
   const viewedRef = useRef(false)
 
-  const embed = embedUrl(clip.videoUrl)
-  const direct = !embed && isDirectVideo(clip.videoUrl)
+  const media = resolveMedia(clip.videoUrl)
+  const embed = media.embedSrc
+  const direct = media.kind === 'file'
+  // A clip can point at Twitch two ways: the shared link itself is a Twitch URL,
+  // or the poster gave their channel alongside an uploaded file. Either way the
+  // viewer gets a route to the streamer's page. The backend only ever stores a
+  // twitch.tv URL here, so this can't become a branded link to somewhere else.
+  const twitchUrl = clip.twitchUrl || media.channelUrl
+  const twitchHandle = twitchUrl?.replace(/^https?:\/\/(www\.)?twitch\.tv\//i, '').split('/')[0]
 
   const countView = () => {
     if (viewedRef.current) return
@@ -340,6 +407,24 @@ function ClipCard({ clip, liked, onToggleLike, userId, profileUrl, admin, onDele
           </a>
         )}
       </div>
+
+      {/* Route viewers to the streamer. Purple is Twitch's own colour, so the
+          button reads as "leaving for Twitch" rather than an in-app action. */}
+      {twitchUrl && (
+        <a
+          href={twitchUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={countView}
+          className="mx-4 mt-3 flex items-center justify-center gap-2 rounded-lg bg-[#772ce8] px-3 py-2 text-sm font-bold text-white transition hover:bg-[#9147ff]"
+        >
+          <span aria-hidden="true">📺</span>
+          <span>
+            {media.live ? 'Watch live on Twitch' : 'Watch on Twitch'}
+            {twitchHandle && media.kind !== 'twitch' ? ` — ${twitchHandle}` : ''}
+          </span>
+        </a>
+      )}
 
       {clip.caption && <p className="px-4 pt-3 text-sm text-slate-300">{clip.caption}</p>}
 
@@ -495,6 +580,7 @@ function ShareModal({ userId, profileUrl, onClose, onShared }) {
   const [file, setFile] = useState(null)
   const [title, setTitle] = useState('')
   const [caption, setCaption] = useState('')
+  const [twitch, setTwitch] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [uploadProgress, setUploadProgress] = useState(0)
@@ -530,6 +616,7 @@ function ShareModal({ userId, profileUrl, onClose, onShared }) {
             file,
             title: title.trim(),
             caption: caption.trim(),
+            twitchUrl: twitch.trim(),
             userId: userId || 'anonymous',
             username: userId || 'anonymous',
             userProfileImageUrl: profileUrl,
@@ -539,6 +626,7 @@ function ShareModal({ userId, profileUrl, onClose, onShared }) {
             videoUrl: url,
             title: title.trim(),
             caption: caption.trim(),
+            twitchUrl: twitch.trim(),
             userId: userId || 'anonymous',
             username: userId || 'anonymous',
             userProfileImageUrl: profileUrl,
@@ -620,6 +708,21 @@ function ShareModal({ userId, profileUrl, onClose, onShared }) {
           disabled={busy}
           className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm placeholder:text-slate-500 focus:border-cyan-400 focus:outline-none disabled:opacity-50"
         />
+
+        <label className="mt-3 block text-xs font-bold text-slate-300">
+          Your Twitch <span className="font-normal text-slate-500">(optional)</span>
+        </label>
+        <input
+          value={twitch}
+          onChange={(e) => setTwitch(e.target.value)}
+          placeholder="your_handle or twitch.tv/your_handle"
+          maxLength={200}
+          disabled={busy}
+          className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm placeholder:text-slate-500 focus:border-[#9147ff] focus:outline-none disabled:opacity-50"
+        />
+        <p className="mt-1 text-[10px] text-slate-500">
+          Adds a “Watch on Twitch” button to your clip so viewers can find your channel.
+        </p>
 
         <label className="mt-3 block text-xs font-bold text-slate-300">Caption</label>
         <textarea
