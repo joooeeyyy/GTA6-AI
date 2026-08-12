@@ -34,12 +34,28 @@ export async function fetchClips({ limit = 20, lastVideoId } = {}) {
  * Share a clip. `videoUrl` is required; the rest are optional.
  * @returns the created clip, or null on failure.
  */
-export async function shareClip({ videoUrl, title, caption, userId, username, userProfileImageUrl }) {
+export async function shareClip({
+  videoUrl,
+  title,
+  caption,
+  twitchUrl,
+  userId,
+  username,
+  userProfileImageUrl,
+}) {
   try {
     const res = await fetch(API.gta6.videos, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ videoUrl, title, caption, userId, username, userProfileImageUrl }),
+      body: JSON.stringify({
+        videoUrl,
+        title,
+        caption,
+        twitchUrl,
+        userId,
+        username,
+        userProfileImageUrl,
+      }),
     })
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
     return await res.json()
@@ -67,6 +83,7 @@ export function uploadAndShareClip({
   file,
   title,
   caption,
+  twitchUrl,
   userId,
   username,
   userProfileImageUrl,
@@ -81,7 +98,14 @@ export function uploadAndShareClip({
   form.append('file', file)
   // Only send fields that have a value — the backend treats missing and blank alike,
   // but this keeps the request tidy.
-  for (const [key, value] of Object.entries({ title, caption, userId, username, userProfileImageUrl })) {
+  for (const [key, value] of Object.entries({
+    title,
+    caption,
+    twitchUrl,
+    userId,
+    username,
+    userProfileImageUrl,
+  })) {
     if (value) form.append(key, value)
   }
 
