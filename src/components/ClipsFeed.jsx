@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useAuth } from '../contexts/AuthContext.jsx'
 import { isAdmin } from '../config/admin.js'
+import { DISCORD_INVITE } from '../config/community.js'
+import DiscordIcon from './DiscordIcon.jsx'
 import { track } from '../firebase.js'
 import { getAdminToken, setAdminToken } from '../lib/adminToken.js'
 import { recordVisit } from '../api/visits.js'
@@ -408,22 +410,40 @@ function ClipCard({ clip, liked, onToggleLike, userId, profileUrl, admin, onDele
         )}
       </div>
 
-      {/* Route viewers to the streamer. Purple is Twitch's own colour, so the
-          button reads as "leaving for Twitch" rather than an in-app action. */}
-      {twitchUrl && (
-        <a
-          href={twitchUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          onClick={countView}
-          className="mx-4 mt-3 flex items-center justify-center gap-2 rounded-lg bg-[#772ce8] px-3 py-2 text-sm font-bold text-white transition hover:bg-[#9147ff]"
-        >
-          <span aria-hidden="true">📺</span>
-          <span>
-            {media.live ? 'Watch live on Twitch' : 'Watch on Twitch'}
-            {twitchHandle && media.kind !== 'twitch' ? ` — ${twitchHandle}` : ''}
-          </span>
-        </a>
+      {/* Outbound CTAs, each in its platform's own brand colour so it reads as
+          "this leaves the site" rather than an in-app action. Twitch points at the
+          streamer and only appears when there's a channel to point at; Discord is
+          our community server and is the same on every card. */}
+      {(twitchUrl || DISCORD_INVITE) && (
+        <div className="mx-4 mt-3 space-y-1.5">
+          {twitchUrl && (
+            <a
+              href={twitchUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={countView}
+              className="flex items-center justify-center gap-2 rounded-lg bg-[#772ce8] px-3 py-2 text-sm font-bold text-white transition hover:bg-[#9147ff]"
+            >
+              <span aria-hidden="true">📺</span>
+              <span>
+                {media.live ? 'Watch live on Twitch' : 'Watch on Twitch'}
+                {twitchHandle && media.kind !== 'twitch' ? ` — ${twitchHandle}` : ''}
+              </span>
+            </a>
+          )}
+          {DISCORD_INVITE && (
+            <a
+              href={DISCORD_INVITE}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => track('gta6_discord_click', { videoId: clip.videoId })}
+              className="flex items-center justify-center gap-2 rounded-lg bg-[#5865F2] px-3 py-2 text-sm font-bold text-white transition hover:bg-[#4752C4]"
+            >
+              <DiscordIcon className="h-4 w-4" />
+              <span>Join Discord</span>
+            </a>
+          )}
+        </div>
       )}
 
       {clip.caption && <p className="px-4 pt-3 text-sm text-slate-300">{clip.caption}</p>}
