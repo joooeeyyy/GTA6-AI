@@ -5,11 +5,27 @@ import AssistantChat from './components/AssistantChat.jsx'
 import AuthBar from './components/AuthBar.jsx'
 import ClipsFeed from './components/ClipsFeed.jsx'
 import DiscordIcon from './components/DiscordIcon.jsx'
+import RotateDeviceNotice from './components/RotateDeviceNotice.jsx'
 import { DISCORD_INVITE } from './config/community.js'
 import { useAuth } from './contexts/AuthContext.jsx'
 import { loadRoadNetwork, routeThrough, isRoadNetworkReady } from './lib/router.js'
 
 const FALLBACK_MAP = '/gtav-map.svg'
+
+// Width at which a window is roomy enough for the two-pane layout regardless of
+// how it's held (big tablets in portrait, desktop browsers).
+const WIDE_BREAKPOINT = 1024
+// Below this viewport height the floating controls shrink, so a phone held in
+// landscape (~390px tall) keeps most of its screen on the map.
+const SHORT_VIEWPORT = 520
+
+// Coarse pointer with no hover ≈ phone or tablet: a device that can physically
+// rotate. Desktop windows in a portrait-ish aspect must never see the rotate
+// gate, since there's nothing for the user to turn.
+function detectRotatableDevice() {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false
+  return window.matchMedia('(hover: none) and (pointer: coarse)').matches
+}
 
 // Marker types offered in the add dialog → the layer each lands in (created on
 // demand if it doesn't exist yet).
@@ -103,8 +119,21 @@ export default function App() {
     w: typeof window !== 'undefined' ? window.innerWidth : 0,
     h: typeof window !== 'undefined' ? window.innerHeight : 0,
   }))
-  const isMobile = vp.w > 0 && vp.w < 1024
+  // Size of the map pane itself (the viewport minus the clips rail), measured so
+  // the map box is fitted to the space it actually occupies.
+  const [pane, setPane] = useState({ w: 0, h: 0 })
+  const [isRotatable] = useState(detectRotatableDevice)
+  const isPortrait = vp.w > 0 && vp.h > vp.w
+  // The horizontal "web" layout: map and clips feed side by side. Used on wide
+  // windows and on any device held in landscape, so a rotated phone gets the
+  // same two-pane view as desktop rather than a stacked one.
+  const horizontal = vp.w > 0 && (vp.w >= WIDE_BREAKPOINT || !isPortrait)
+  // A phone/tablet held upright is asked to rotate instead of being given the
+  // old vertical layout, which stays as the fallback for narrow desktop windows.
+  const needsRotate = isRotatable && isPortrait && vp.w < WIDE_BREAKPOINT
+  const compact = horizontal && vp.h > 0 && vp.h < SHORT_VIEWPORT
   const apiRef = useRef(null)
+  const paneRef = useRef(null)
 
   // Track completed markers locally for this user only.
   const [completedMarkers, setCompletedMarkers] = useState(new Set())
@@ -168,26 +197,61 @@ export default function App() {
   }, [])
 
   useEffect(() => {
-    const onResize = () => setVp({ w: window.innerWidth, h: window.innerHeight })
+    let timer
+    const read = () => setVp({ w: window.innerWidth, h: window.innerHeight })
+    const onResize = () => {
+      read()
+      // iOS still reports the pre-rotation dimensions while orientationchange is
+      // dispatching, so take a second reading once the rotation has settled.
+      clearTimeout(timer)
+      timer = setTimeout(read, 300)
+    }
     window.addEventListener('resize', onResize)
     window.addEventListener('orientationchange', onResize)
     return () => {
+      clearTimeout(timer)
       window.removeEventListener('resize', onResize)
       window.removeEventListener('orientationchange', onResize)
     }
   }, [])
 
+  // Track the map pane's own box. It's narrower than the window whenever the
+  // clips rail is beside it, and that difference is what the map is fitted to.
+  useEffect(() => {
+    const el = paneRef.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(([entry]) => {
+      const box = entry.contentRect
+      setPane({ w: Math.round(box.width), h: Math.round(box.height) })
+    })
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+
+  // Re-centre after the layout flips (rotation, or a window crossing the
+  // breakpoint): the pane's aspect ratio changed, so the old pan offset would
+  // leave the map hanging off one edge.
+  useEffect(() => {
+    const api = apiRef.current
+    if (!api || !vp.w) return
+    const raf = requestAnimationFrame(() => api.centerView(undefined, 200))
+    return () => cancelAnimationFrame(raf)
+  }, [horizontal])
+
   // Displayed map box: the map's real aspect ratio, scaled to fit ("contain")
   // inside the viewport. Marker percentage coordinates map onto this box, so
   // they align with the rendered image regardless of the map's shape.
   const disp = useMemo(() => {
-    if (!vp.w || !vp.h) return { w: 0, h: 0 }
+    // Measured pane when available (it excludes the clips rail), window as the
+    // first-paint fallback and while the pane is hidden.
+    const boxW = pane.w || vp.w
+    const boxH = pane.h || vp.h
+    if (!boxW || !boxH) return { w: 0, h: 0 }
     const mapAr = mapSize.width / mapSize.height
-    const vpAr = vp.w / vp.h
-    return vpAr > mapAr
-      ? { w: vp.h * mapAr, h: vp.h } // viewport wider → fit to height
-      : { w: vp.w, h: vp.w / mapAr } // viewport taller → fit to width
-  }, [vp, mapSize])
+    return boxW / boxH > mapAr
+      ? { w: boxH * mapAr, h: boxH } // pane wider → fit to height
+      : { w: boxW, h: boxW / mapAr } // pane taller → fit to width
+  }, [pane, vp, mapSize])
 
   // Manual destination path: from the user to the dropped/tapped destination,
   // following roads when the network is loaded (else a straight segment).
@@ -425,8 +489,14 @@ export default function App() {
   }, [completedMarkers, userId, selected])
 
   return (
-    <div className="app-root bg-slate-950 flex flex-col lg:flex-row" style={vp.h ? { minHeight: `${vp.h}px` } : undefined}>
-      <div className={`relative flex-1 min-w-0 overflow-hidden ${isMobile && mobileTab === 'clips' ? 'hidden' : ''}`}>
+    <div
+      className={`app-root bg-slate-950 flex ${horizontal ? 'flex-row' : 'flex-col'}`}
+      style={vp.h ? { minHeight: `${vp.h}px` } : undefined}
+    >
+      <div
+        ref={paneRef}
+        className={`relative flex-1 min-w-0 overflow-hidden ${!horizontal && mobileTab === 'clips' ? 'hidden' : ''}`}
+      >
           <TransformWrapper
             ref={apiRef}
             minScale={1}
@@ -789,8 +859,10 @@ export default function App() {
               )}
             </header>
 
-            {/* View Missions Floating Button - Positioned right below the header on the left */}
-            <div className="fixed left-3 top-[60px] z-[900]">
+            {/* View Missions Floating Button - Positioned right below the header on the left.
+                Absolute (not fixed) so it stays inside the map pane instead of
+                floating over the clips rail beside it. */}
+            <div className={`absolute left-3 z-[900] ${compact ? 'top-[46px]' : 'top-[60px]'}`}>
               <button
                 onClick={() => {
                   setPanelOpen(true)
@@ -800,11 +872,13 @@ export default function App() {
                     return next
                   })
                 }}
-                className="flex items-center gap-2 rounded-full bg-[#a855f7] px-4 py-2.5 text-[11px] font-black uppercase tracking-wider text-white shadow-2xl ring-2 ring-white/20 transition-all hover:scale-105 hover:bg-[#9333ea] active:scale-95"
+                className={`flex items-center gap-2 rounded-full bg-[#a855f7] font-black uppercase tracking-wider text-white shadow-2xl ring-2 ring-white/20 transition-all hover:scale-105 hover:bg-[#9333ea] active:scale-95 ${
+                  compact ? 'px-3 py-1.5 text-[9px]' : 'px-4 py-2.5 text-[11px]'
+                }`}
                 aria-label="View Missions"
                 title="View Missions"
               >
-                <svg className="h-5 w-5 fill-current text-white" viewBox="0 0 24 24">
+                <svg className={`fill-current text-white ${compact ? 'h-4 w-4' : 'h-5 w-5'}`} viewBox="0 0 24 24">
                   <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
                 </svg>
                 <span>View Missions</span>
@@ -812,26 +886,30 @@ export default function App() {
             </div>
 
             {/* View Weapons Floating Button - stacked just below View Missions */}
-            <div className="fixed left-3 top-[108px] z-[900]">
+            <div className={`absolute left-3 z-[900] ${compact ? 'top-[80px]' : 'top-[108px]'}`}>
               <button
                 onClick={() => setPanelOpen(true)}
-                className="flex items-center gap-2 rounded-full bg-[#ef4444] px-4 py-2.5 text-[11px] font-black uppercase tracking-wider text-white shadow-2xl ring-2 ring-white/20 transition-all hover:scale-105 hover:bg-[#dc2626] active:scale-95"
+                className={`flex items-center gap-2 rounded-full bg-[#ef4444] font-black uppercase tracking-wider text-white shadow-2xl ring-2 ring-white/20 transition-all hover:scale-105 hover:bg-[#dc2626] active:scale-95 ${
+                  compact ? 'px-3 py-1.5 text-[9px]' : 'px-4 py-2.5 text-[11px]'
+                }`}
                 aria-label="View Weapons"
                 title="View Weapons"
               >
-                <span className="text-base leading-none">🔫</span>
+                <span className={`leading-none ${compact ? 'text-sm' : 'text-base'}`}>🔫</span>
                 <span>View Weapons</span>
               </button>
             </div>
 
             {/* Discord Floating Button - Positioned right below the header on the right */}
             {DISCORD_INVITE && (
-              <div className="fixed right-3 top-[60px] z-[900]">
+              <div className={`absolute right-3 z-[900] ${compact ? 'top-[46px]' : 'top-[60px]'}`}>
                 <a
                   href={DISCORD_INVITE}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="flex items-center gap-2 rounded-full bg-[#5865F2] px-4 py-2.5 text-[11px] font-black uppercase tracking-wider text-white shadow-2xl ring-2 ring-white/20 transition-all hover:scale-105 hover:bg-[#4752C4] active:scale-95"
+                  className={`flex items-center gap-2 rounded-full bg-[#5865F2] font-black uppercase tracking-wider text-white shadow-2xl ring-2 ring-white/20 transition-all hover:scale-105 hover:bg-[#4752C4] active:scale-95 ${
+                    compact ? 'px-3 py-1.5 text-[9px]' : 'px-4 py-2.5 text-[11px]'
+                  }`}
                   aria-label="Join Discord"
                   title="Join our Discord"
                 >
@@ -1386,8 +1464,10 @@ export default function App() {
       />
     </div>
 
-    {isMobile && (
-      <div className="fixed right-3 top-[140px] z-[1100] flex rounded-full bg-slate-900/90 p-1 shadow-lg ring-1 ring-white/10 backdrop-blur lg:hidden">
+    {/* Map/Clips tabs only exist in the stacked layout; the horizontal one shows
+        both panes at once. */}
+    {!horizontal && (
+      <div className="fixed right-3 top-[140px] z-[1100] flex rounded-full bg-slate-900/90 p-1 shadow-lg ring-1 ring-white/10 backdrop-blur">
         <button
           onClick={() => setMobileTab('map')}
           className={`rounded-full px-4 py-2 text-sm font-bold transition ${
@@ -1411,13 +1491,27 @@ export default function App() {
       </div>
     )}
 
-    {isMobile && mobileTab === 'clips' && (
+    {!horizontal && mobileTab === 'clips' && (
       <ClipsFeed onClose={() => setMobileTab('map')} />
     )}
 
-    <aside className="hidden lg:flex w-[420px] flex-shrink-0 flex-col border-l border-white/10 bg-slate-950/95">
-      <ClipsFeed inline />
-    </aside>
+    {/* Clips rail. Fixed 420px on wide windows; on a phone in landscape it takes
+        a share of the width so the map still gets the majority of the screen. */}
+    {horizontal && (
+      <aside
+        className="flex flex-shrink-0 flex-col border-l border-white/10 bg-slate-950/95"
+        style={{
+          width:
+            vp.w >= WIDE_BREAKPOINT ? 420 : Math.max(240, Math.min(360, Math.round(vp.w * 0.34))),
+        }}
+      >
+        <ClipsFeed inline />
+      </aside>
+    )}
+
+    {/* Portrait phones/tablets: ask for landscape rather than stacking. Rendered
+        last so it covers the drawer, dialogs and the guide. */}
+    {needsRotate && <RotateDeviceNotice />}
   </div>
   )
 }
