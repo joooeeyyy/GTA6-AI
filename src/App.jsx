@@ -124,13 +124,13 @@ export default function App() {
   // the phone's floating toolbar and ☰ drawer. A phone reports this width too
   // (see lib/viewportMeta.js and lib/stage.js), so it gets the same thing.
   const desktop = view.w >= WIDE_BREAKPOINT
+  // Columns for the all-clips grid, from the layout box rather than a media query
+  // (which would see the device viewport, not the stage).
+  const clipsColumns = view.w >= 1500 ? 4 : view.w >= 1100 ? 3 : view.w >= 700 ? 2 : 1
   // Column widths. At the low end — a phone, which reports exactly 1024 — a 300px
   // panel plus a 420px rail would squeeze the map into a third of the screen, so
   // both give ground until the window can afford them. The map keeps roughly half
   // the width at every size.
-  // Columns for the all-clips grid, from the layout box rather than a media query
-  // (which would see the device viewport, not the stage).
-  const clipsColumns = view.w >= 1500 ? 4 : view.w >= 1100 ? 3 : view.w >= 700 ? 2 : 1
   const panelWidth = view.w >= 1200 ? 300 : 240
   const railWidth = view.w >= 1400 ? 420 : Math.min(420, Math.max(240, Math.round(view.w * 0.28)))
   const apiRef = useRef(null)
@@ -1367,7 +1367,7 @@ export default function App() {
         className="flex flex-shrink-0 flex-col border-l border-white/10 bg-slate-950/95"
         style={{ width: railWidth }}
       >
-        <ClipsFeed inline />
+        <ClipsFeed inline onShowAll={openClipsGrid} />
       </aside>
     )}
     </div>
@@ -1400,7 +1400,7 @@ export default function App() {
     )}
 
     {!horizontal && mobileTab === 'clips' && (
-      <ClipsFeed onClose={() => setMobileTab('map')} />
+      <ClipsFeed onShowAll={openClipsGrid} onClose={() => setMobileTab('map')} />
     )}
 
     {/* All-clips grid, opened from the side panel. Covers the whole app — inside

@@ -148,8 +148,17 @@ function resolveMedia(url) {
  * prefixes: on a rotated phone the layout box is the 1024px stage but media
  * queries still see the 390px device viewport, so `sm:`/`lg:` would collapse the
  * grid to a single column there. See lib/stage.js.
+ *
+ * `onShowAll` is what the end-of-list "Show more" falls back to once every page
+ * has been loaded — the all-clips grid.
  */
-export default function ClipsFeed({ inline = false, grid = false, columns = 1, onClose }) {
+export default function ClipsFeed({
+  inline = false,
+  grid = false,
+  columns = 1,
+  onShowAll,
+  onClose,
+}) {
   const { userId, user } = useAuth()
   const profileUrl = user?.photoURL || ''
   const admin = isAdmin(user)
@@ -161,6 +170,10 @@ export default function ClipsFeed({ inline = false, grid = false, columns = 1, o
   const [showShare, setShowShare] = useState(false)
   const [liked, setLiked] = useState(loadLiked)
   const [adminError, setAdminError] = useState('')
+  // Whether the reader has reached the end of the list, which is what reveals the
+  // "Show more" button.
+  const [reachedEnd, setReachedEnd] = useState(false)
+  const scrollerRef = useRef(null)
 
   const persistLiked = useCallback((set) => {
     setLiked(set)
@@ -188,6 +201,25 @@ export default function ClipsFeed({ inline = false, grid = false, columns = 1, o
     recordVisit('clips')
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  // Watch the panel's own scrolling and latch once it hits the bottom. Latching
+  // matters: revealing the button makes the list longer, so re-deciding on every
+  // scroll event would immediately unset it and flicker. A list too short to
+  // scroll counts as already at the end.
+  useEffect(() => {
+    const el = scrollerRef.current
+    // Wait for clips to render before judging: an empty list doesn't overflow, so
+    // checking too early would latch on immediately and show the button at the
+    // top of a full panel.
+    if (!el || reachedEnd || loading || !clips.length) return
+    const check = () => {
+      if (el.scrollTop + el.clientHeight >= el.scrollHeight - 32) setReachedEnd(true)
+    }
+    // A list too short to scroll is already at its end.
+    check()
+    el.addEventListener('scroll', check, { passive: true })
+    return () => el.removeEventListener('scroll', check)
+  }, [reachedEnd, clips.length, loading])
 
   const onShared = (clip) => {
     setClips((prev) => [clip, ...prev])
@@ -269,8 +301,15 @@ export default function ClipsFeed({ inline = false, grid = false, columns = 1, o
   // they have to be told to take the whole row.
   const rowSpan = grid ? 'col-span-full' : ''
 
+  // End-of-list action. Another page to fetch → fetch it; otherwise hand off to
+  // the all-clips grid, so reaching the bottom is never a dead end. The grid
+  // itself is already showing everything, so there it stays a plain pager.
+  const showMore = hasMore ? () => load(false) : onShowAll
+  const showMoreVisible = !loading && !!showMore && (grid ? hasMore : reachedEnd)
+
   return (
     <div
+      ref={scrollerRef}
       className={`${
         grid
           ? 'fixed inset-0 z-[1150]'
@@ -370,12 +409,12 @@ export default function ClipsFeed({ inline = false, grid = false, columns = 1, o
             <p className={`py-6 text-center text-sm text-slate-500 ${rowSpan}`}>Loading clips…</p>
           )}
 
-          {hasMore && !loading && (
+          {showMoreVisible && (
             <button
-              onClick={() => load(false)}
-              className={`w-full rounded-lg border border-slate-700 px-3 py-2.5 text-sm font-bold text-slate-300 hover:bg-slate-800 ${rowSpan}`}
+              onClick={showMore}
+              className={`w-full rounded-lg border border-slate-700 bg-slate-900/60 px-3 py-2.5 text-sm font-bold text-slate-200 hover:bg-slate-800 ${rowSpan}`}
             >
-              Load more
+              {hasMore ? 'Show more' : 'Show more — all clips'}
             </button>
           )}
         </div>
