@@ -8,6 +8,7 @@ import DiscordIcon from './components/DiscordIcon.jsx'
 import MapSidebar from './components/MapSidebar.jsx'
 import { DISCORD_INVITE } from './config/community.js'
 import { MARKER_TYPES, MISSION_SUBTYPES } from './config/markers.js'
+import { track } from './firebase.js'
 import { computeStage } from './lib/stage.js'
 import { useRotatedMapGestures } from './lib/useRotatedMapGestures.js'
 import { useAuth } from './contexts/AuthContext.jsx'
@@ -71,6 +72,8 @@ export default function App() {
   const [selected, setSelected] = useState(null)
   const [panelOpen, setPanelOpen] = useState(false)
   const [mobileTab, setMobileTab] = useState('map')
+  // "View all clips" from the side panel: every clip as a grid, over the map.
+  const [clipsGrid, setClipsGrid] = useState(false)
   const [scale, setScale] = useState(1)
   // User's location in native map-space coords ({ x, y }), or null if unset.
   const [userLocation, setUserLocation] = useState(null)
@@ -125,6 +128,9 @@ export default function App() {
   // panel plus a 420px rail would squeeze the map into a third of the screen, so
   // both give ground until the window can afford them. The map keeps roughly half
   // the width at every size.
+  // Columns for the all-clips grid, from the layout box rather than a media query
+  // (which would see the device viewport, not the stage).
+  const clipsColumns = view.w >= 1500 ? 4 : view.w >= 1100 ? 3 : view.w >= 700 ? 2 : 1
   const panelWidth = view.w >= 1200 ? 300 : 240
   const railWidth = view.w >= 1400 ? 420 : Math.min(420, Math.max(240, Math.round(view.w * 0.28)))
   const apiRef = useRef(null)
@@ -441,6 +447,12 @@ export default function App() {
     setPanelOpen(false)
     setTapMode('add')
   }, [])
+  // Show every clip as a grid. Closes the ☰ drawer behind it on narrow layouts.
+  const openClipsGrid = useCallback(() => {
+    setPanelOpen(false)
+    setClipsGrid(true)
+    track('gta6_clips_grid_open')
+  }, [])
   // Commit the details dialog: create the marker in the type's layer (creating
   // the layer if needed), select it, and persist.
   const saveMarker = useCallback(() => {
@@ -563,6 +575,7 @@ export default function App() {
           onToggleLayer={toggleLayer}
           onFocusItem={focusItem}
           onAddMarker={beginAddMarker}
+          onViewAllClips={openClipsGrid}
           saving={saving}
         />
       )}
@@ -1119,6 +1132,7 @@ export default function App() {
                   onToggleLayer={toggleLayer}
                   onFocusItem={focusItem}
                   onAddMarker={beginAddMarker}
+          onViewAllClips={openClipsGrid}
                   saving={saving}
                 />
               </>
@@ -1387,6 +1401,13 @@ export default function App() {
 
     {!horizontal && mobileTab === 'clips' && (
       <ClipsFeed onClose={() => setMobileTab('map')} />
+    )}
+
+    {/* All-clips grid, opened from the side panel. Covers the whole app — inside
+        the rotated stage that means the stage, since a transform contains fixed
+        descendants. */}
+    {clipsGrid && (
+      <ClipsFeed grid columns={clipsColumns} onClose={() => setClipsGrid(false)} />
     )}
   </div>
   )

@@ -138,7 +138,18 @@ function resolveMedia(url) {
   return { kind: 'link' }
 }
 
-export default function ClipsFeed({ inline = false, onClose }) {
+/**
+ * Three presentations of the same feed:
+ *   default — full-bleed single column (the narrow layout's Clips tab)
+ *   inline  — the web layout's clips rail beside the map
+ *   grid    — an overlay showing every clip in a `columns`-wide grid
+ *
+ * The grid takes its column count as a prop rather than using responsive class
+ * prefixes: on a rotated phone the layout box is the 1024px stage but media
+ * queries still see the 390px device viewport, so `sm:`/`lg:` would collapse the
+ * grid to a single column there. See lib/stage.js.
+ */
+export default function ClipsFeed({ inline = false, grid = false, columns = 1, onClose }) {
   const { userId, user } = useAuth()
   const profileUrl = user?.photoURL || ''
   const admin = isAdmin(user)
@@ -254,22 +265,44 @@ export default function ClipsFeed({ inline = false, onClose }) {
     }
   }
 
+  // In the grid, the messages and the load-more button are grid children too, so
+  // they have to be told to take the whole row.
+  const rowSpan = grid ? 'col-span-full' : ''
+
   return (
-    <div className={`${inline ? 'relative h-full' : 'absolute inset-0'} z-[1050] overflow-y-auto bg-slate-950 text-slate-100`}>
-      <div className={`mx-auto ${inline ? 'max-w-none px-4 pb-24 pt-6' : 'max-w-2xl px-4 pb-24 pt-20'}`}>
+    <div
+      className={`${
+        grid
+          ? 'fixed inset-0 z-[1150]'
+          : inline
+            ? 'relative h-full z-[1050]'
+            : 'absolute inset-0 z-[1050]'
+      } overflow-y-auto bg-slate-950 text-slate-100`}
+    >
+      <div
+        className={`mx-auto ${
+          grid
+            ? 'max-w-7xl px-6 pb-24 pt-6'
+            : inline
+              ? 'max-w-none px-4 pb-24 pt-6'
+              : 'max-w-2xl px-4 pb-24 pt-20'
+        }`}
+      >
         {/* Header */}
         <div className="flex items-center justify-between gap-3">
           {/* min-w-0 lets the title give way in the narrow rail; without it the
               share button gets pushed past the rail's right edge. */}
           <div className="min-w-0">
             <h1 className={`font-black leading-tight ${inline ? 'text-xl' : 'text-2xl'}`}>
-              GTA 6 Clips
+              {grid ? 'All GTA 6 Clips' : 'GTA 6 Clips'}
               <span className="ml-1 align-top text-[10px] font-semibold uppercase tracking-widest text-fuchsia-400">
                 community
               </span>
             </h1>
             <p className="mt-0.5 text-xs text-slate-400">
-              Share your best GTA 6 moments and talk clips with other players.
+              {grid
+                ? 'Every clip the community has shared. Tap one to play it.'
+                : 'Share your best GTA 6 moments and talk clips with other players.'}
             </p>
           </div>
           {/* shrink-0: the buttons inside don't shrink, so without it this wrapper
@@ -278,10 +311,12 @@ export default function ClipsFeed({ inline = false, onClose }) {
             {onClose && (
               <button
                 onClick={onClose}
-                className="rounded-full bg-white/10 px-3 py-2 text-xs font-bold text-slate-200 hover:bg-white/15"
-                aria-label="Close clips feed"
+                className={`bg-white/10 text-xs font-bold text-slate-200 hover:bg-white/15 ${
+                  grid ? 'whitespace-nowrap rounded-lg px-3 py-2' : 'rounded-full px-3 py-2'
+                }`}
+                aria-label={grid ? 'Back to the map' : 'Close clips feed'}
               >
-                ✕
+                {grid ? '← Back to map' : '✕'}
               </button>
             )}
             <button
@@ -299,8 +334,17 @@ export default function ClipsFeed({ inline = false, onClose }) {
           </p>
         )}
 
-        {/* Feed */}
-        <div className="mt-5 space-y-5">
+        {/* Feed: one column, or a grid in the all-clips view. items-start keeps
+            each card at its natural height rather than stretching it to match
+            the tallest one in its row. */}
+        <div
+          className={`mt-5 ${grid ? 'grid items-start gap-5' : 'space-y-5'}`}
+          style={
+            grid
+              ? { gridTemplateColumns: `repeat(${Math.max(1, columns)}, minmax(0, 1fr))` }
+              : undefined
+          }
+        >
           {clips.map((clip) => (
             <ClipCard
               key={clip.videoId}
@@ -315,7 +359,7 @@ export default function ClipsFeed({ inline = false, onClose }) {
           ))}
 
           {!loading && clips.length === 0 && (
-            <div className="rounded-2xl border border-dashed border-slate-700 p-10 text-center">
+            <div className={`rounded-2xl border border-dashed border-slate-700 p-10 text-center ${rowSpan}`}>
               <p className="text-3xl">🎮</p>
               <p className="mt-2 font-bold">No clips yet</p>
               <p className="mt-1 text-sm text-slate-400">Be the first to share a GTA 6 moment.</p>
@@ -323,13 +367,13 @@ export default function ClipsFeed({ inline = false, onClose }) {
           )}
 
           {loading && (
-            <p className="py-6 text-center text-sm text-slate-500">Loading clips…</p>
+            <p className={`py-6 text-center text-sm text-slate-500 ${rowSpan}`}>Loading clips…</p>
           )}
 
           {hasMore && !loading && (
             <button
               onClick={() => load(false)}
-              className="w-full rounded-lg border border-slate-700 px-3 py-2.5 text-sm font-bold text-slate-300 hover:bg-slate-800"
+              className={`w-full rounded-lg border border-slate-700 px-3 py-2.5 text-sm font-bold text-slate-300 hover:bg-slate-800 ${rowSpan}`}
             >
               Load more
             </button>

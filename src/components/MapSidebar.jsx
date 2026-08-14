@@ -21,6 +21,7 @@ export default function MapSidebar({
   onToggleLayer,
   onFocusItem,
   onAddMarker,
+  onViewAllClips,
   saving,
 }) {
   const isPanel = variant === 'panel'
@@ -78,6 +79,22 @@ export default function MapSidebar({
             ➕ Add marker to map
           </button>
         </>
+      )}
+
+      {/* Opens every shared clip as a grid, over the map. */}
+      {onViewAllClips && (
+        <button
+          onClick={onViewAllClips}
+          className="mb-4 flex w-full items-center justify-between gap-2 rounded-xl border border-fuchsia-500/40 bg-fuchsia-500/10 px-3 py-2.5 text-left text-xs font-bold text-fuchsia-200 transition-colors hover:bg-fuchsia-500/20 hover:text-white"
+        >
+          <span className="flex items-center gap-2">
+            <span className="text-base leading-none">🎬</span>
+            <span>View all clips</span>
+          </span>
+          <span aria-hidden="true" className="text-sm">
+            ▦
+          </span>
+        </button>
       )}
 
       <div className="mb-4 rounded-2xl border border-white/10 bg-slate-800/70 p-3 text-slate-100">
