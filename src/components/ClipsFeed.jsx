@@ -20,10 +20,9 @@ import {
 } from '../api/clips.js'
 
 const PAGE_SIZE = 12
-// Distance from the bottom that still counts as "at the end of the list", and how
-// far back up the reader has to come before the end can trigger again.
-const END_SLOP = 32
-const REARM_DISTANCE = 160
+// The rail beside the map is a taster, not the feed: it shows this many clips and
+// sends the reader to the grid for the rest.
+const RAIL_PREVIEW = 4
 // Remember which clips this device has liked so the heart stays filled and we
 // don't double-count. Likes are anonymous on the backend, so this is best-effort.
 const LIKED_KEY = 'gta6clips.liked.v1'
@@ -153,8 +152,8 @@ function resolveMedia(url) {
  * queries still see the 390px device viewport, so `sm:`/`lg:` would collapse the
  * grid to a single column there. See lib/stage.js.
  *
- * `onShowAll` opens the all-clips grid. The rail calls it as soon as the reader
- * scrolls past its last clip; the other presentations offer it as a button.
+ * `onShowAll` opens the all-clips grid, which is where the rail's "View more"
+ * button at the end of its preview leads.
  */
 export default function ClipsFeed({
   inline = false,
@@ -174,18 +173,10 @@ export default function ClipsFeed({
   const [showShare, setShowShare] = useState(false)
   const [liked, setLiked] = useState(loadLiked)
   const [adminError, setAdminError] = useState('')
-  // Whether the reader has reached the end of the list, which is what reveals the
-  // "Show more" button in the presentations that have one.
-  const [reachedEnd, setReachedEnd] = useState(false)
-  const scrollerRef = useRef(null)
-  // False between opening the grid from the end of the rail and the reader
-  // scrolling clear of the bottom again — otherwise closing the grid, which
-  // leaves the rail still parked at its end, would reopen it on the spot.
-  const armedRef = useRef(true)
-
-  // The rail hands off to the grid at the end of the list; everywhere else the
-  // end of the list gets a button.
-  const opensGridAtEnd = inline && !!onShowAll
+  // The rail shows a fixed-size preview and links to the grid for the rest, so it
+  // fetches only what it displays.
+  const preview = inline && !!onShowAll
+  const pageSize = preview ? RAIL_PREVIEW : PAGE_SIZE
 
   const persistLiked = useCallback((set) => {
     setLiked(set)
@@ -199,12 +190,12 @@ export default function ClipsFeed({
   const load = useCallback(async (reset = false) => {
     setLoading(true)
     const cursor = reset ? undefined : lastVideoId
-    const { videos, lastVideoId: next } = await fetchClips({ limit: PAGE_SIZE, lastVideoId: cursor })
+    const { videos, lastVideoId: next } = await fetchClips({ limit: pageSize, lastVideoId: cursor })
     setClips((prev) => (reset ? videos : [...prev, ...videos]))
     setLastVideoId(next || null)
-    setHasMore(videos.length === PAGE_SIZE && !!next)
+    setHasMore(videos.length === pageSize && !!next)
     setLoading(false)
-  }, [lastVideoId])
+  }, [lastVideoId, pageSize])
 
   useEffect(() => {
     load(true)
@@ -213,49 +204,6 @@ export default function ClipsFeed({
     recordVisit('clips')
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
-
-  // Watch the panel's own scrolling to spot the end of the list.
-  //
-  // In the rail, scrolling past the last clip opens the whole grid: the rail is a
-  // preview of the feed, the grid is all of it. Elsewhere there is nowhere to send
-  // the reader, so the end of the list reveals a "Show more" button instead, and
-  // that reveal is latched — showing the button makes the list longer, so
-  // re-deciding on each scroll event would unset it again and flicker.
-  useEffect(() => {
-    const el = scrollerRef.current
-    // Wait for clips to render before judging: an empty list doesn't overflow, so
-    // checking too early counts as "already at the end".
-    if (!el || reachedEnd || loading || !clips.length) return
-
-    const atEnd = () => el.scrollTop + el.clientHeight >= el.scrollHeight - END_SLOP
-    const scrolledWellClear = () =>
-      el.scrollTop + el.clientHeight < el.scrollHeight - REARM_DISTANCE
-
-    const check = (fromScroll) => {
-      if (!atEnd()) {
-        // Re-arm once the reader is clearly back inside the list, so the grid can
-        // open again on a later trip to the bottom.
-        if (scrolledWellClear()) armedRef.current = true
-        return
-      }
-      if (!opensGridAtEnd) {
-        setReachedEnd(true)
-        return
-      }
-      // Only ever on a real scroll: a list too short to scroll is technically at
-      // its end from the moment it renders, and nobody wants the grid thrown at
-      // them on page load.
-      if (fromScroll && armedRef.current) {
-        armedRef.current = false
-        onShowAll()
-      }
-    }
-
-    const onScroll = () => check(true)
-    check(false)
-    el.addEventListener('scroll', onScroll, { passive: true })
-    return () => el.removeEventListener('scroll', onScroll)
-  }, [reachedEnd, clips.length, loading, opensGridAtEnd, onShowAll])
 
   const onShared = (clip) => {
     setClips((prev) => [clip, ...prev])
@@ -337,15 +285,19 @@ export default function ClipsFeed({
   // they have to be told to take the whole row.
   const rowSpan = grid ? 'col-span-full' : ''
 
-  // End-of-list action. Another page to fetch → fetch it; otherwise hand off to
-  // the all-clips grid, so reaching the bottom is never a dead end. The grid
-  // itself is already showing everything, so there it stays a plain pager.
-  const showMore = hasMore ? () => load(false) : onShowAll
-  const showMoreVisible = !loading && !!showMore && (grid ? hasMore : reachedEnd)
+  // End-of-list action, so the bottom of a list is never a dead end:
+  //   rail — always "View more", since it only ever shows RAIL_PREVIEW clips
+  //   grid — a plain pager; it is already showing everything there is
+  //   feed — page while there are pages, then hand off to the grid
+  const [moreLabel, moreAction] = preview
+    ? ['View more clips', onShowAll]
+    : hasMore
+      ? [grid ? 'Load more' : 'Show more', () => load(false)]
+      : [grid ? '' : 'Show more — all clips', grid ? null : onShowAll]
+  const showMoreVisible = !loading && !!moreAction
 
   return (
     <div
-      ref={scrollerRef}
       className={`${
         grid
           ? 'fixed inset-0 z-[1150]'
@@ -447,10 +399,14 @@ export default function ClipsFeed({
 
           {showMoreVisible && (
             <button
-              onClick={showMore}
-              className={`w-full rounded-lg border border-slate-700 bg-slate-900/60 px-3 py-2.5 text-sm font-bold text-slate-200 hover:bg-slate-800 ${rowSpan}`}
+              onClick={moreAction}
+              className={`w-full rounded-lg border px-3 py-2.5 text-sm font-bold ${
+                preview
+                  ? 'border-fuchsia-500/40 bg-fuchsia-500/10 text-fuchsia-200 hover:bg-fuchsia-500/20 hover:text-white'
+                  : 'border-slate-700 bg-slate-900/60 text-slate-200 hover:bg-slate-800'
+              } ${rowSpan}`}
             >
-              {hasMore ? 'Show more' : 'Show more — all clips'}
+              {moreLabel}
             </button>
           )}
         </div>
