@@ -6,9 +6,10 @@ import AuthBar from './components/AuthBar.jsx'
 import ClipsFeed from './components/ClipsFeed.jsx'
 import DiscordIcon from './components/DiscordIcon.jsx'
 import MapSidebar from './components/MapSidebar.jsx'
-import RotateDeviceNotice from './components/RotateDeviceNotice.jsx'
 import { DISCORD_INVITE } from './config/community.js'
 import { MARKER_TYPES, MISSION_SUBTYPES } from './config/markers.js'
+import { computeStage } from './lib/stage.js'
+import { useRotatedMapGestures } from './lib/useRotatedMapGestures.js'
 import { useAuth } from './contexts/AuthContext.jsx'
 import { loadRoadNetwork, routeThrough, isRoadNetworkReady } from './lib/router.js'
 
@@ -108,24 +109,24 @@ export default function App() {
   // the map box is fitted to the space it actually occupies.
   const [pane, setPane] = useState({ w: 0, h: 0 })
   const [isRotatable] = useState(detectRotatableDevice)
-  const isPortrait = vp.w > 0 && vp.h > vp.w
+  // A phone held upright renders into a landscape stage turned a quarter turn, so
+  // from here on the layout only ever deals with a wide box: `view` is the stage
+  // when rotated, and the plain viewport otherwise.
+  const stage = useMemo(() => computeStage(vp.w, vp.h, isRotatable), [vp, isRotatable])
+  const view = { w: stage.width, h: stage.height }
   // The horizontal "web" layout: map and clips feed side by side. Used on wide
-  // windows and on any device held in landscape, so a rotated phone gets the
-  // same two-pane view as desktop rather than a stacked one.
-  const horizontal = vp.w > 0 && (vp.w >= WIDE_BREAKPOINT || !isPortrait)
-  // A phone/tablet held upright is asked to rotate instead of being given the
-  // old vertical layout, which stays as the fallback for narrow desktop windows.
-  const needsRotate = isRotatable && isPortrait && vp.w < WIDE_BREAKPOINT
+  // windows and on anything landscape, which now includes upright phones.
+  const horizontal = view.w > 0 && (view.w >= WIDE_BREAKPOINT || view.w > view.h)
   // Full web chrome: a top bar plus a permanently open control panel, instead of
-  // the phone's floating toolbar and ☰ drawer. A landscape phone reports this
-  // width too (see lib/viewportMeta.js), so it gets the same thing.
-  const desktop = vp.w >= WIDE_BREAKPOINT
-  // Column widths. At the low end — a phone in landscape, which reports exactly
-  // 1024 — a 300px panel plus a 420px rail would squeeze the map into a third of
-  // the screen, so both give ground until the window can afford them. The map
-  // keeps roughly half the width at every size.
-  const panelWidth = vp.w >= 1200 ? 300 : 240
-  const railWidth = vp.w >= 1400 ? 420 : Math.min(420, Math.max(240, Math.round(vp.w * 0.28)))
+  // the phone's floating toolbar and ☰ drawer. A phone reports this width too
+  // (see lib/viewportMeta.js and lib/stage.js), so it gets the same thing.
+  const desktop = view.w >= WIDE_BREAKPOINT
+  // Column widths. At the low end — a phone, which reports exactly 1024 — a 300px
+  // panel plus a 420px rail would squeeze the map into a third of the screen, so
+  // both give ground until the window can afford them. The map keeps roughly half
+  // the width at every size.
+  const panelWidth = view.w >= 1200 ? 300 : 240
+  const railWidth = view.w >= 1400 ? 420 : Math.min(420, Math.max(240, Math.round(view.w * 0.28)))
   const apiRef = useRef(null)
   const paneRef = useRef(null)
 
@@ -222,6 +223,13 @@ export default function App() {
     return () => ro.disconnect()
   }, [])
 
+  useRotatedMapGestures({
+    enabled: stage.rotated,
+    stageScale: stage.scale,
+    apiRef,
+    paneRef,
+  })
+
   // Re-centre after the layout flips (rotation, or a window crossing the
   // breakpoint): the pane's aspect ratio changed, so the old pan offset would
   // leave the map hanging off one edge.
@@ -236,16 +244,16 @@ export default function App() {
   // inside the viewport. Marker percentage coordinates map onto this box, so
   // they align with the rendered image regardless of the map's shape.
   const disp = useMemo(() => {
-    // Measured pane when available (it excludes the clips rail), window as the
+    // Measured pane when available (it excludes the clips rail), the stage as the
     // first-paint fallback and while the pane is hidden.
-    const boxW = pane.w || vp.w
-    const boxH = pane.h || vp.h
+    const boxW = pane.w || view.w
+    const boxH = pane.h || view.h
     if (!boxW || !boxH) return { w: 0, h: 0 }
     const mapAr = mapSize.width / mapSize.height
     return boxW / boxH > mapAr
       ? { w: boxH * mapAr, h: boxH } // pane wider → fit to height
       : { w: boxW, h: boxW / mapAr } // pane taller → fit to width
-  }, [pane, vp, mapSize])
+  }, [pane, view.w, view.h, mapSize])
 
   // Manual destination path: from the user to the dropped/tapped destination,
   // following roads when the network is loaded (else a straight segment).
@@ -478,10 +486,10 @@ export default function App() {
     }
   }, [completedMarkers, userId, selected])
 
-  return (
+  const app = (
     <div
       className="app-root bg-slate-950 flex flex-col"
-      style={vp.h ? { minHeight: `${vp.h}px` } : undefined}
+      style={view.h ? { minHeight: `${view.h}px` } : undefined}
     >
       {/* Desktop chrome: one bar across the full width, above every column. The
           narrow layout keeps its compact toolbar over the map instead. */}
@@ -563,6 +571,9 @@ export default function App() {
         ref={paneRef}
         className={`relative flex-1 min-w-0 overflow-hidden ${!horizontal && mobileTab === 'clips' ? 'hidden' : ''}`}
       >
+          {/* On the rotated stage the library's own touch handling pans at ninety
+              degrees to the finger, so its gestures are disabled below and
+              useRotatedMapGestures drives the transform instead. */}
           <TransformWrapper
             ref={apiRef}
             minScale={1}
@@ -572,9 +583,9 @@ export default function App() {
             limitToBounds
             centerZoomedOut
             wheel={{ step: 0.15 }}
-            doubleClick={{ mode: 'zoomIn', step: 0.7 }}
-            pinch={{ step: 5 }}
-            panning={{ velocityDisabled: false }}
+            doubleClick={{ mode: 'zoomIn', step: 0.7, disabled: stage.rotated }}
+            pinch={{ step: 5, disabled: stage.rotated }}
+            panning={{ velocityDisabled: false, disabled: stage.rotated }}
             onTransformed={(ref) => setScale(ref.state.scale)}
           >
         {({ zoomIn, zoomOut, resetTransform }) => (
@@ -1377,10 +1388,16 @@ export default function App() {
     {!horizontal && mobileTab === 'clips' && (
       <ClipsFeed onClose={() => setMobileTab('map')} />
     )}
-
-    {/* Portrait phones/tablets: ask for landscape rather than stacking. Rendered
-        last so it covers the drawer, dialogs and the guide. */}
-    {needsRotate && <RotateDeviceNotice />}
   </div>
+  )
+
+  // Upright phone: hand the landscape app to the rotated stage. Everything inside
+  // measured the stage, so it is already laid out for the wide box.
+  return stage.rotated ? (
+    <div className="rotated-stage" style={stage.style}>
+      {app}
+    </div>
+  ) : (
+    app
   )
 }

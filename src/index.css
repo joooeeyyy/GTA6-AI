@@ -35,27 +35,15 @@ body,
   padding-right: env(safe-area-inset-right, 0px);
 }
 
-/* Phone tipping onto its side, for the "rotate to landscape" gate. */
-@keyframes rotate-hint {
-  0%,
-  25% {
-    transform: rotate(0deg);
-  }
-  60%,
-  100% {
-    transform: rotate(-90deg);
-  }
-}
-
-.animate-rotate-hint {
-  animation: rotate-hint 2.4s ease-in-out infinite;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .animate-rotate-hint {
-    animation: none;
-    transform: rotate(-90deg);
-  }
+/* The landscape app, turned a quarter turn for a phone held upright (see
+   lib/stage.js). The stage is the app's containing block, so the app fills the
+   stage rather than the device viewport — 100dvh would be the portrait height. */
+.rotated-stage > .app-root {
+  height: 100%;
+  /* Rotated a quarter turn clockwise, the device's top edge (the notch) runs
+     down the app's left side, and its bottom edge down the right. */
+  padding-left: env(safe-area-inset-top, 0px);
+  padding-right: env(safe-area-inset-bottom, 0px);
 }
 
 /* Dark base so the map area never flashes white */
