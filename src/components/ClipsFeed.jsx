@@ -177,6 +177,15 @@ export default function ClipsFeed({
   // fetches only what it displays.
   const preview = inline && !!onShowAll
   const pageSize = preview ? RAIL_PREVIEW : PAGE_SIZE
+  const scrollerRef = useRef(null)
+  // Marks the very end of the rail's tail spacer. Scrolling it into view is the
+  // gesture that opens the grid.
+  const tailRef = useRef(null)
+  // False from opening the grid until the tail leaves the panel again, so closing
+  // the grid — which leaves the rail parked at its end — can't reopen it.
+  const armedRef = useRef(true)
+  // The grid may only open off a deliberate scroll, never off the initial layout.
+  const scrolledRef = useRef(false)
 
   const persistLiked = useCallback((set) => {
     setLiked(set)
@@ -204,6 +213,46 @@ export default function ClipsFeed({
     recordVisit('clips')
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  // Scrolling past the end of the rail opens the grid, alongside the "View more"
+  // button. It watches a marker at the bottom of a spacer that sits *below* the
+  // button rather than the end of the list itself: that way arriving at the last
+  // clip shows the button and leaves it tappable, and only carrying on scrolling
+  // past it counts as asking for the grid.
+  //
+  // Observing scroll position rather than wheel and touch deltas also keeps this
+  // working on a rotated phone, where the browser projects scrolling into the
+  // stage's own axes but raw finger deltas would be a quarter turn out. See
+  // lib/stage.js.
+  useEffect(() => {
+    if (!preview) return
+    const scroller = scrollerRef.current
+    const tail = tailRef.current
+    if (!scroller || !tail || typeof IntersectionObserver === 'undefined') return
+
+    const noteScroll = () => {
+      scrolledRef.current = true
+    }
+    scroller.addEventListener('scroll', noteScroll, { passive: true })
+
+    const io = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry.isIntersecting) {
+          armedRef.current = true
+          return
+        }
+        if (!scrolledRef.current || !armedRef.current) return
+        armedRef.current = false
+        onShowAll()
+      },
+      { root: scroller },
+    )
+    io.observe(tail)
+    return () => {
+      io.disconnect()
+      scroller.removeEventListener('scroll', noteScroll)
+    }
+  }, [preview, onShowAll, clips.length])
 
   const onShared = (clip) => {
     setClips((prev) => [clip, ...prev])
@@ -298,6 +347,7 @@ export default function ClipsFeed({
 
   return (
     <div
+      ref={scrollerRef}
       className={`${
         grid
           ? 'fixed inset-0 z-[1150]'
@@ -410,6 +460,16 @@ export default function ClipsFeed({
             </button>
           )}
         </div>
+
+        {/* Tail below the button: scrolling to the marker at its end is the other
+            way into the grid. Only worth showing once there are clips to scroll
+            past. */}
+        {preview && clips.length > 0 && (
+          <div className="pt-4">
+            <p className="text-center text-[11px] text-slate-500">Keep scrolling for all clips ↓</p>
+            <div ref={tailRef} className="mt-24 h-px" />
+          </div>
+        )}
       </div>
 
       {showShare && (
