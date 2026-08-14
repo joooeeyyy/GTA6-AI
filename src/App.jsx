@@ -13,11 +13,9 @@ import { loadRoadNetwork, routeThrough, isRoadNetworkReady } from './lib/router.
 const FALLBACK_MAP = '/gtav-map.svg'
 
 // Width at which a window is roomy enough for the two-pane layout regardless of
-// how it's held (big tablets in portrait, desktop browsers).
+// how it's held (big tablets in portrait, desktop browsers). A phone in landscape
+// also reports this width — see lib/viewportMeta.js — so it gets the same layout.
 const WIDE_BREAKPOINT = 1024
-// Below this viewport height the floating controls shrink, so a phone held in
-// landscape (~390px tall) keeps most of its screen on the map.
-const SHORT_VIEWPORT = 520
 
 // Coarse pointer with no hover ≈ phone or tablet: a device that can physically
 // rotate. Desktop windows in a portrait-ish aspect must never see the rotate
@@ -131,7 +129,6 @@ export default function App() {
   // A phone/tablet held upright is asked to rotate instead of being given the
   // old vertical layout, which stays as the fallback for narrow desktop windows.
   const needsRotate = isRotatable && isPortrait && vp.w < WIDE_BREAKPOINT
-  const compact = horizontal && vp.h > 0 && vp.h < SHORT_VIEWPORT
   const apiRef = useRef(null)
   const paneRef = useRef(null)
 
@@ -862,7 +859,7 @@ export default function App() {
             {/* View Missions Floating Button - Positioned right below the header on the left.
                 Absolute (not fixed) so it stays inside the map pane instead of
                 floating over the clips rail beside it. */}
-            <div className={`absolute left-3 z-[900] ${compact ? 'top-[46px]' : 'top-[60px]'}`}>
+            <div className="absolute left-3 top-[60px] z-[900]">
               <button
                 onClick={() => {
                   setPanelOpen(true)
@@ -872,13 +869,11 @@ export default function App() {
                     return next
                   })
                 }}
-                className={`flex items-center gap-2 rounded-full bg-[#a855f7] font-black uppercase tracking-wider text-white shadow-2xl ring-2 ring-white/20 transition-all hover:scale-105 hover:bg-[#9333ea] active:scale-95 ${
-                  compact ? 'px-3 py-1.5 text-[9px]' : 'px-4 py-2.5 text-[11px]'
-                }`}
+                className="flex items-center gap-2 rounded-full bg-[#a855f7] px-4 py-2.5 text-[11px] font-black uppercase tracking-wider text-white shadow-2xl ring-2 ring-white/20 transition-all hover:scale-105 hover:bg-[#9333ea] active:scale-95"
                 aria-label="View Missions"
                 title="View Missions"
               >
-                <svg className={`fill-current text-white ${compact ? 'h-4 w-4' : 'h-5 w-5'}`} viewBox="0 0 24 24">
+                <svg className="h-5 w-5 fill-current text-white" viewBox="0 0 24 24">
                   <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
                 </svg>
                 <span>View Missions</span>
@@ -886,30 +881,26 @@ export default function App() {
             </div>
 
             {/* View Weapons Floating Button - stacked just below View Missions */}
-            <div className={`absolute left-3 z-[900] ${compact ? 'top-[80px]' : 'top-[108px]'}`}>
+            <div className="absolute left-3 top-[108px] z-[900]">
               <button
                 onClick={() => setPanelOpen(true)}
-                className={`flex items-center gap-2 rounded-full bg-[#ef4444] font-black uppercase tracking-wider text-white shadow-2xl ring-2 ring-white/20 transition-all hover:scale-105 hover:bg-[#dc2626] active:scale-95 ${
-                  compact ? 'px-3 py-1.5 text-[9px]' : 'px-4 py-2.5 text-[11px]'
-                }`}
+                className="flex items-center gap-2 rounded-full bg-[#ef4444] px-4 py-2.5 text-[11px] font-black uppercase tracking-wider text-white shadow-2xl ring-2 ring-white/20 transition-all hover:scale-105 hover:bg-[#dc2626] active:scale-95"
                 aria-label="View Weapons"
                 title="View Weapons"
               >
-                <span className={`leading-none ${compact ? 'text-sm' : 'text-base'}`}>🔫</span>
+                <span className="text-base leading-none">🔫</span>
                 <span>View Weapons</span>
               </button>
             </div>
 
             {/* Discord Floating Button - Positioned right below the header on the right */}
             {DISCORD_INVITE && (
-              <div className={`absolute right-3 z-[900] ${compact ? 'top-[46px]' : 'top-[60px]'}`}>
+              <div className="absolute right-3 top-[60px] z-[900]">
                 <a
                   href={DISCORD_INVITE}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className={`flex items-center gap-2 rounded-full bg-[#5865F2] font-black uppercase tracking-wider text-white shadow-2xl ring-2 ring-white/20 transition-all hover:scale-105 hover:bg-[#4752C4] active:scale-95 ${
-                    compact ? 'px-3 py-1.5 text-[9px]' : 'px-4 py-2.5 text-[11px]'
-                  }`}
+                  className="flex items-center gap-2 rounded-full bg-[#5865F2] px-4 py-2.5 text-[11px] font-black uppercase tracking-wider text-white shadow-2xl ring-2 ring-white/20 transition-all hover:scale-105 hover:bg-[#4752C4] active:scale-95"
                   aria-label="Join Discord"
                   title="Join our Discord"
                 >

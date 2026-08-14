@@ -4,7 +4,12 @@ import App from './App.jsx'
 import AdminDashboard from './pages/AdminDashboard.jsx'
 import { AuthProvider } from './contexts/AuthContext.jsx'
 import { recordVisit } from './api/visits.js'
+import { installViewportMode } from './lib/viewportMeta.js'
 import './index.css'
+
+// Set the viewport before the first paint so a phone already in landscape renders
+// the desktop layout straight away instead of flashing the mobile one.
+installViewportMode()
 
 // Lightweight routing without a router dependency: /admin → dashboard, else the
 // map-only screen (just the full-viewport map, nothing else).
