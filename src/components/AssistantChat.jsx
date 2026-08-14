@@ -12,8 +12,10 @@ const GREETING = {
     "Hey! I'm your map guide. Ask me where to find collectibles, cars, or weapons — or the best route for a mission. I can draw the route on the map.",
 }
 
-export default function AssistantChat({ 
-  currentLocation, 
+// Anchored absolutely inside the map pane rather than fixed to the viewport, so
+// the bubble and its panel stay over the map instead of the clips rail beside it.
+export default function AssistantChat({
+  currentLocation,
   onDirective, 
   onRequestSetLocation,
   isVisible = true 
@@ -86,7 +88,7 @@ export default function AssistantChat({
       {/* Launcher */}
       <button
         onClick={() => setOpen((o) => !o)}
-        className="fixed bottom-4 right-4 z-[1100] inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-cyan-500 to-fuchsia-600 px-4 py-3 text-sm font-bold text-white shadow-xl ring-1 ring-white/20 hover:brightness-110"
+        className="absolute bottom-4 right-4 z-[1100] inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-cyan-500 to-fuchsia-600 px-4 py-3 text-sm font-bold text-white shadow-xl ring-1 ring-white/20 hover:brightness-110"
         aria-label="Open map guide chat"
       >
         <span aria-hidden="true">🤖</span>
@@ -95,7 +97,7 @@ export default function AssistantChat({
 
       {/* Chat panel */}
       {open && (
-        <div className="fixed bottom-20 right-4 z-[1100] flex h-[28rem] w-[22rem] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl bg-slate-900/95 text-slate-100 shadow-2xl ring-1 ring-white/10 backdrop-blur">
+        <div className="absolute bottom-20 right-4 z-[1100] flex h-[28rem] max-h-[calc(100%-6rem)] w-[22rem] max-w-[calc(100%-2rem)] flex-col overflow-hidden rounded-2xl bg-slate-900/95 text-slate-100 shadow-2xl ring-1 ring-white/10 backdrop-blur">
           {/* Header */}
           <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
             <div className="text-sm font-black">

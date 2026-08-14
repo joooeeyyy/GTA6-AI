@@ -259,8 +259,10 @@ export default function ClipsFeed({ inline = false, onClose }) {
       <div className={`mx-auto ${inline ? 'max-w-none px-4 pb-24 pt-6' : 'max-w-2xl px-4 pb-24 pt-20'}`}>
         {/* Header */}
         <div className="flex items-center justify-between gap-3">
-          <div>
-            <h1 className="text-2xl font-black leading-tight">
+          {/* min-w-0 lets the title give way in the narrow rail; without it the
+              share button gets pushed past the rail's right edge. */}
+          <div className="min-w-0">
+            <h1 className={`font-black leading-tight ${inline ? 'text-xl' : 'text-2xl'}`}>
               GTA 6 Clips
               <span className="ml-1 align-top text-[10px] font-semibold uppercase tracking-widest text-fuchsia-400">
                 community
@@ -270,7 +272,9 @@ export default function ClipsFeed({ inline = false, onClose }) {
               Share your best GTA 6 moments and talk clips with other players.
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          {/* shrink-0: the buttons inside don't shrink, so without it this wrapper
+              collapses and they spill past the rail's edge. */}
+          <div className="flex shrink-0 items-center gap-2">
             {onClose && (
               <button
                 onClick={onClose}

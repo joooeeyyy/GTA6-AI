@@ -5,7 +5,11 @@ import { useAuth } from '../contexts/AuthContext'
 // that opens an email/password modal (Firebase, shared with MatrendAiMain).
 // Signed in → shows the userId and a sign-out button. Cloud progress sync keys
 // off the logged-in user.
-export default function AuthBar() {
+//
+// variant="panel" stacks full width inside the sidebar; variant="bar" sits inline
+// in the desktop top bar.
+export default function AuthBar({ variant = 'panel' }) {
+  const inBar = variant === 'bar'
   const { user, userId, loading, login, register, logout } = useAuth()
   const [open, setOpen] = useState(false)
   const [mode, setMode] = useState('login') // 'login' | 'register'
@@ -33,12 +37,16 @@ export default function AuthBar() {
   }
 
   if (loading) {
-    return <div className="mt-3 text-xs text-slate-500">Checking sign-in…</div>
+    return <div className={`text-xs text-slate-500 ${inBar ? '' : 'mt-3'}`}>Checking sign-in…</div>
   }
 
   if (user) {
     return (
-      <div className="mt-3 flex items-center justify-between rounded-lg bg-slate-800/70 px-3 py-2 text-xs">
+      <div
+        className={`flex items-center gap-3 rounded-lg bg-slate-800/70 px-3 py-2 text-xs ${
+          inBar ? '' : 'mt-3 justify-between'
+        }`}
+      >
         <span className="text-slate-300">
           Synced as <span className="font-bold text-cyan-300">{userId}</span>
         </span>
@@ -56,9 +64,11 @@ export default function AuthBar() {
     <>
       <button
         onClick={() => { setOpen(true); setError('') }}
-        className="mt-3 w-full rounded-lg bg-gradient-to-r from-cyan-500 to-fuchsia-500 px-3 py-2 text-xs font-bold text-white shadow hover:opacity-90"
+        className={`rounded-lg bg-gradient-to-r from-cyan-500 to-fuchsia-500 px-3 py-2 text-xs font-bold text-white shadow hover:opacity-90 ${
+          inBar ? 'whitespace-nowrap' : 'mt-3 w-full'
+        }`}
       >
-        Sign in to sync progress
+        {inBar ? 'Sign in' : 'Sign in to sync progress'}
       </button>
 
       {open && (
