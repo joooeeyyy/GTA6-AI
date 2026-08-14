@@ -20,6 +20,10 @@ import {
 } from '../api/clips.js'
 
 const PAGE_SIZE = 12
+// Distance from the bottom that still counts as "at the end of the list", and how
+// far back up the reader has to come before the end can trigger again.
+const END_SLOP = 32
+const REARM_DISTANCE = 160
 // Remember which clips this device has liked so the heart stays filled and we
 // don't double-count. Likes are anonymous on the backend, so this is best-effort.
 const LIKED_KEY = 'gta6clips.liked.v1'
@@ -149,8 +153,8 @@ function resolveMedia(url) {
  * queries still see the 390px device viewport, so `sm:`/`lg:` would collapse the
  * grid to a single column there. See lib/stage.js.
  *
- * `onShowAll` is what the end-of-list "Show more" falls back to once every page
- * has been loaded — the all-clips grid.
+ * `onShowAll` opens the all-clips grid. The rail calls it as soon as the reader
+ * scrolls past its last clip; the other presentations offer it as a button.
  */
 export default function ClipsFeed({
   inline = false,
@@ -171,9 +175,17 @@ export default function ClipsFeed({
   const [liked, setLiked] = useState(loadLiked)
   const [adminError, setAdminError] = useState('')
   // Whether the reader has reached the end of the list, which is what reveals the
-  // "Show more" button.
+  // "Show more" button in the presentations that have one.
   const [reachedEnd, setReachedEnd] = useState(false)
   const scrollerRef = useRef(null)
+  // False between opening the grid from the end of the rail and the reader
+  // scrolling clear of the bottom again — otherwise closing the grid, which
+  // leaves the rail still parked at its end, would reopen it on the spot.
+  const armedRef = useRef(true)
+
+  // The rail hands off to the grid at the end of the list; everywhere else the
+  // end of the list gets a button.
+  const opensGridAtEnd = inline && !!onShowAll
 
   const persistLiked = useCallback((set) => {
     setLiked(set)
@@ -202,24 +214,48 @@ export default function ClipsFeed({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  // Watch the panel's own scrolling and latch once it hits the bottom. Latching
-  // matters: revealing the button makes the list longer, so re-deciding on every
-  // scroll event would immediately unset it and flicker. A list too short to
-  // scroll counts as already at the end.
+  // Watch the panel's own scrolling to spot the end of the list.
+  //
+  // In the rail, scrolling past the last clip opens the whole grid: the rail is a
+  // preview of the feed, the grid is all of it. Elsewhere there is nowhere to send
+  // the reader, so the end of the list reveals a "Show more" button instead, and
+  // that reveal is latched — showing the button makes the list longer, so
+  // re-deciding on each scroll event would unset it again and flicker.
   useEffect(() => {
     const el = scrollerRef.current
     // Wait for clips to render before judging: an empty list doesn't overflow, so
-    // checking too early would latch on immediately and show the button at the
-    // top of a full panel.
+    // checking too early counts as "already at the end".
     if (!el || reachedEnd || loading || !clips.length) return
-    const check = () => {
-      if (el.scrollTop + el.clientHeight >= el.scrollHeight - 32) setReachedEnd(true)
+
+    const atEnd = () => el.scrollTop + el.clientHeight >= el.scrollHeight - END_SLOP
+    const scrolledWellClear = () =>
+      el.scrollTop + el.clientHeight < el.scrollHeight - REARM_DISTANCE
+
+    const check = (fromScroll) => {
+      if (!atEnd()) {
+        // Re-arm once the reader is clearly back inside the list, so the grid can
+        // open again on a later trip to the bottom.
+        if (scrolledWellClear()) armedRef.current = true
+        return
+      }
+      if (!opensGridAtEnd) {
+        setReachedEnd(true)
+        return
+      }
+      // Only ever on a real scroll: a list too short to scroll is technically at
+      // its end from the moment it renders, and nobody wants the grid thrown at
+      // them on page load.
+      if (fromScroll && armedRef.current) {
+        armedRef.current = false
+        onShowAll()
+      }
     }
-    // A list too short to scroll is already at its end.
-    check()
-    el.addEventListener('scroll', check, { passive: true })
-    return () => el.removeEventListener('scroll', check)
-  }, [reachedEnd, clips.length, loading])
+
+    const onScroll = () => check(true)
+    check(false)
+    el.addEventListener('scroll', onScroll, { passive: true })
+    return () => el.removeEventListener('scroll', onScroll)
+  }, [reachedEnd, clips.length, loading, opensGridAtEnd, onShowAll])
 
   const onShared = (clip) => {
     setClips((prev) => [clip, ...prev])
