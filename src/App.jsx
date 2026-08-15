@@ -1188,9 +1188,10 @@ export default function App() {
               </button>
             </div>
 
-            {/* Discord Floating Button - Positioned right below the header on the right */}
+            {/* Discord Floating Button - below the guide's chat icon, which takes
+                the top-right corner. */}
             {DISCORD_INVITE && (
-              <div className="absolute right-3 top-[60px] z-[900]">
+              <div className="absolute right-3 top-[112px] z-[900]">
                 <a
                   href={DISCORD_INVITE}
                   target="_blank"
@@ -1598,8 +1599,11 @@ export default function App() {
         </div>
       )}
 
-      {/* AI map guide */}
+      {/* AI map guide, as a chat icon in the map's top-right corner. The narrow
+          layout puts its own toolbar across that strip, so the icon drops below
+          it there. */}
       <AssistantChat
+        top={desktop ? 12 : 60}
         currentLocation={userLocation}
         onDirective={applyDirective}
         onRequestSetLocation={() => setTapMode('location')}
