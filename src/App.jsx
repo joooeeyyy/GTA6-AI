@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { TransformWrapper, TransformComponent } from 'react-zoom-pan-pinch'
 import { loadMapData, saveMapData, fetchProgress, saveProgress } from './api/gta6.js'
+import { fetchPinMediaCounts } from './api/pinMedia.js'
 import AssistantChat from './components/AssistantChat.jsx'
 import AuthBar from './components/AuthBar.jsx'
 import ClipsFeed from './components/ClipsFeed.jsx'
 import DiscordIcon from './components/DiscordIcon.jsx'
 import MapSidebar from './components/MapSidebar.jsx'
+import PinMedia from './components/PinMedia.jsx'
 import { DISCORD_INVITE } from './config/community.js'
 import { MARKER_TYPES, MISSION_SUBTYPES } from './config/markers.js'
 import { track } from './firebase.js'
@@ -74,6 +76,10 @@ export default function App() {
   const [mobileTab, setMobileTab] = useState('map')
   // "View all clips" from the side panel: every clip as a grid, over the map.
   const [clipsGrid, setClipsGrid] = useState(false)
+  // Pin the photo/video gallery is open for ({ id, name }), or null.
+  const [mediaMarker, setMediaMarker] = useState(null)
+  // { [markerId]: count } for the pins that have media, so they can be badged.
+  const [mediaCounts, setMediaCounts] = useState({})
   const [scale, setScale] = useState(1)
   // User's location in native map-space coords ({ x, y }), or null if unset.
   const [userLocation, setUserLocation] = useState(null)
@@ -185,6 +191,29 @@ export default function App() {
       return changed ? next : prev
     })
   }, [layers])
+
+  // Which pins have photos or videos attached, for the camera badge on the map.
+  useEffect(() => {
+    let cancelled = false
+    fetchPinMediaCounts().then((counts) => {
+      if (!cancelled) setMediaCounts(counts)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  // Keep the badge in step when the gallery adds or removes something, instead of
+  // refetching every count.
+  const adjustMediaCount = useCallback((markerId, delta) => {
+    setMediaCounts((prev) => {
+      const next = { ...prev }
+      const count = (Number(next[markerId]) || 0) + delta
+      if (count > 0) next[markerId] = count
+      else delete next[markerId]
+      return next
+    })
+  }, [])
 
   // Load the road network once so AI routes can follow roads.
   useEffect(() => {
@@ -880,6 +909,33 @@ export default function App() {
                             </span>
                           )}
                         </span>
+                        {/* Camera badge: this spot has photos or videos on it. */}
+                        {mediaCounts[item.id] > 0 && (
+                          <span
+                            aria-hidden="true"
+                            style={{
+                              position: 'absolute',
+                              top: -6,
+                              right: -8,
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              minWidth: 14,
+                              height: 14,
+                              padding: '0 3px',
+                              borderRadius: 7,
+                              background: '#0f172a',
+                              border: '1px solid rgba(255,255,255,0.85)',
+                              color: '#fff',
+                              fontSize: 8,
+                              fontWeight: 800,
+                              lineHeight: 1,
+                              pointerEvents: 'none',
+                            }}
+                          >
+                            📷{mediaCounts[item.id] > 1 ? mediaCounts[item.id] : ''}
+                          </span>
+                        )}
                         {/* Name bubble shown above highlighted markers. */}
                         {isHighlighted && (
                           <span
@@ -1100,6 +1156,21 @@ export default function App() {
                     </button>
                   )}
                   
+                  {/* What players have posted from this spot, and the way to add
+                      your own. Count comes from the badge map, so it reflects
+                      uploads made this session too. */}
+                  <button
+                    onClick={() => setMediaMarker(selected.item)}
+                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-cyan-500/15 py-2 text-xs font-bold text-cyan-300 ring-1 ring-cyan-400/30 transition-all hover:bg-cyan-500 hover:text-white active:scale-95"
+                  >
+                    <span>📷</span>
+                    <span>
+                      {mediaCounts[selected.item.id] > 0
+                        ? `Photos & videos (${mediaCounts[selected.item.id]})`
+                        : 'Add a photo or video'}
+                    </span>
+                  </button>
+
                   <button
                     onClick={() => toggleMarkerCompletion(selected.item.id)}
                     className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600/20 py-2 text-xs font-bold text-emerald-400 ring-1 ring-emerald-500/30 transition-all hover:bg-emerald-600 hover:text-white active:scale-95"
@@ -1408,6 +1479,16 @@ export default function App() {
         descendants. */}
     {clipsGrid && (
       <ClipsFeed grid columns={clipsColumns} onClose={() => setClipsGrid(false)} />
+    )}
+
+    {/* Photos and videos players have attached to the selected pin. */}
+    {mediaMarker && (
+      <PinMedia
+        marker={mediaMarker}
+        columns={view.w >= 700 ? 2 : 1}
+        onCountChange={adjustMediaCount}
+        onClose={() => setMediaMarker(null)}
+      />
     )}
   </div>
   )

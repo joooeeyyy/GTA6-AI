@@ -28,6 +28,13 @@
 //   POST /api/v1/gta6/videos/upload            → { ok, publicId, videoUrl, provider }
 //   POST /api/v1/gta6/videos/upload-and-share  → uploads + publishes → created clip
 //
+// Photos and videos attached to a map pin, each with a comment (multipart field
+// `file`, stored alongside the clips in R2 / Cloudinary):
+//   GET    /api/v1/gta6/pins/media-counts            → { counts: { markerId: n }, count }
+//   GET    /api/v1/gta6/pins/{markerId}/media        → { media: [...], count }
+//   POST   /api/v1/gta6/pins/{markerId}/media        → multipart → created media item
+//   DELETE /api/v1/gta6/pins/{markerId}/media/{id}   → admin only → { ok: true }
+//
 // Site traffic — the pages report their own views, the dashboard reads the rollup:
 //   POST /api/v1/gta6/visits         → body { page } → 204, public
 //   GET  /api/v1/gta6/visits/daily   → ?days=30, admin only → { totalPageviews,
@@ -59,6 +66,14 @@ export const API = {
     videoComments: (id) => `/api/v1/gta6/videos/${encodeURIComponent(id)}/comments`,
     videoUpload: `${BACKEND_URL}/api/v1/gta6/videos/upload`,
     videoUploadAndShare: `${BACKEND_URL}/api/v1/gta6/videos/upload-and-share`,
+    pinMediaCounts: '/api/v1/gta6/pins/media-counts',
+    pinMedia: (markerId) => `/api/v1/gta6/pins/${encodeURIComponent(markerId)}/media`,
+    // Attaching goes straight to the backend for the same reason clip uploads do:
+    // multipart bodies and the proxy hop's size limit.
+    pinMediaUpload: (markerId) =>
+      `${BACKEND_URL}/api/v1/gta6/pins/${encodeURIComponent(markerId)}/media`,
+    pinMediaItem: (markerId, mediaId) =>
+      `/api/v1/gta6/pins/${encodeURIComponent(markerId)}/media/${encodeURIComponent(mediaId)}`,
     visits: '/api/v1/gta6/visits',
     visitsDaily: '/api/v1/gta6/visits/daily',
   },
