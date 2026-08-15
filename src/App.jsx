@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { TransformWrapper, TransformComponent } from 'react-zoom-pan-pinch'
 import { loadMapData, saveMapData, fetchProgress, saveProgress } from './api/gta6.js'
-import { fetchPinMediaCounts } from './api/pinMedia.js'
+import { attachPinMedia, fetchPinMediaCounts, mediaKindOf } from './api/pinMedia.js'
 import AssistantChat from './components/AssistantChat.jsx'
 import AuthBar from './components/AuthBar.jsx'
 import ClipsFeed from './components/ClipsFeed.jsx'
@@ -94,8 +94,11 @@ export default function App() {
   const [visibleLayerIds, setVisibleLayerIds] = useState(() => new Set(MARKER_TYPES.map((t) => t.id)))
   const [saving, setSaving] = useState(false)
   // Details dialog for a marker being created after a map tap:
-  // { x, y, type, name, note, missionStep, missionSubtype } or null.
+  // { x, y, type, name, note, missionStep, missionSubtype, file, fileError } or null.
   const [markerDialog, setMarkerDialog] = useState(null)
+  // Upload state for a photo/video attached in that dialog.
+  const [markerBusy, setMarkerBusy] = useState(false)
+  const [markerUpload, setMarkerUpload] = useState(0)
   // Full loaded map doc (mapImage, size, tiles, layers) preserved so saves don't
   // drop fields the editor doesn't surface.
   const mapMetaRef = useRef(null)
@@ -484,10 +487,10 @@ export default function App() {
   }, [])
   // Commit the details dialog: create the marker in the type's layer (creating
   // the layer if needed), select it, and persist.
-  const saveMarker = useCallback(() => {
-    if (!markerDialog) return
+  const saveMarker = useCallback(async () => {
+    if (!markerDialog || markerBusy) return
     const def = MARKER_TYPES.find((t) => t.type === markerDialog.type) || MARKER_TYPES[0]
-    
+
     const newItem = {
       id: `itm-${Date.now().toString(36)}-${Math.floor(Math.random() * 1e4)}`,
       name: markerDialog.name.trim() || `New ${def.type}`,
@@ -499,12 +502,44 @@ export default function App() {
     const updated = layers.some((l) => l.id === def.id)
       ? layers.map((l) => (l.id === def.id ? { ...l, items: [...(l.items || []), newItem] } : l))
       : [...layers, { id: def.id, label: def.label, color: def.color, items: [newItem] }]
+
+    // A photo or video picked in the dialog can only be uploaded once the pin has
+    // an id, so the marker is saved first and the file follows. Hold the dialog
+    // open while it uploads — closing it would hide the only progress there is.
+    const file = markerDialog.file
+    if (file) {
+      setMarkerBusy(true)
+      setMarkerUpload(0)
+      try {
+        await attachPinMedia({
+          markerId: newItem.id,
+          file,
+          // The note describes the spot, which is exactly what the attachment's
+          // comment is for; the gallery has its own field for anything more.
+          comment: newItem.note,
+          userId,
+          username: userId,
+          onProgress: setMarkerUpload,
+        })
+        adjustMediaCount(newItem.id, 1)
+      } catch (err) {
+        // The marker itself is still worth keeping, so say what failed rather
+        // than throwing the whole dialog away.
+        setMarkerBusy(false)
+        setMarkerDialog((d) =>
+          d ? { ...d, fileError: `${err.message} The marker was not saved — try again.` } : d,
+        )
+        return
+      }
+      setMarkerBusy(false)
+    }
+
     setLayers(updated)
     const finalLayer = updated.find((l) => l.id === def.id)
     setSelected(finalLayer ? { item: newItem, layer: finalLayer } : null)
     setMarkerDialog(null)
     persistLayers(updated)
-  }, [markerDialog, layers, persistLayers])
+  }, [markerDialog, markerBusy, layers, persistLayers, userId, adjustMediaCount])
 
   const toggleMarkerCompletion = useCallback(async (id) => {
     // 1. Update local UI state immediately.
@@ -661,7 +696,8 @@ export default function App() {
                     setUserLocation(point)
                   } else if (tapMode === 'add') {
                     // Drop the point, then collect details in the dialog.
-                    setMarkerDialog({ x: point.x, y: point.y, type: 'collectible', name: '', note: '', missionStep: 0, missionSubtype: null })
+                    setMarkerDialog({ x: point.x, y: point.y, type: 'collectible', name: '', note: '', missionStep: 0, missionSubtype: null, file: null, fileError: '' })
+                    setMarkerUpload(0)
                   } else if (tapMode === 'destination') {
                     setDestination({ ...point, name: 'Dropped pin', custom: true })
                   }
@@ -1399,19 +1435,54 @@ export default function App() {
                   onChange={(e) => setMarkerDialog((d) => ({ ...d, note: e.target.value }))}
                   onKeyDown={(e) => e.key === 'Enter' && saveMarker()}
                   placeholder={markerDialog.type === 'mission' ? "What happens in this mission?" : markerDialog.type === 'weapon' ? "e.g. Inside the gun store safe" : "e.g. On the rooftop bar"}
-                  className="mb-4 w-full rounded-lg border border-white/10 bg-slate-800 px-3 py-2 text-sm placeholder:text-slate-500 focus:border-cyan-400 focus:outline-none"
+                  className="mb-3 w-full rounded-lg border border-white/10 bg-slate-800 px-3 py-2 text-sm placeholder:text-slate-500 focus:border-cyan-400 focus:outline-none"
                 />
+
+                {/* Attach a photo or video straight away. It uploads after the
+                    marker is saved, since the pin needs an id first, and the note
+                    rides along as its comment. More can be added later from the
+                    pin's own gallery. */}
+                <label className="mb-1 block text-[10px] font-semibold uppercase tracking-widest text-slate-500">
+                  Photo or video <span className="normal-case text-slate-600">(optional)</span>
+                </label>
+                <input
+                  type="file"
+                  accept="image/*,video/*"
+                  onChange={(e) => {
+                    const picked = e.target.files?.[0] || null
+                    setMarkerDialog((d) => ({
+                      ...d,
+                      file: picked && mediaKindOf(picked) !== 'unknown' ? picked : null,
+                      fileError:
+                        picked && mediaKindOf(picked) === 'unknown'
+                          ? 'That file type is not supported. Pick a photo or a video.'
+                          : '',
+                    }))
+                  }}
+                  className="mb-1 w-full text-xs text-slate-300 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-700 file:px-3 file:py-1.5 file:text-xs file:font-bold file:text-slate-100 hover:file:bg-slate-600"
+                />
+                {markerDialog.fileError ? (
+                  <p className="mb-3 text-[11px] font-semibold text-rose-400">{markerDialog.fileError}</p>
+                ) : (
+                  <p className="mb-4 text-[11px] text-slate-500">
+                    {markerDialog.file
+                      ? `${markerDialog.file.name} — ${(markerDialog.file.size / 1024 / 1024).toFixed(1)}MB`
+                      : 'Show what this spot looks like.'}
+                  </p>
+                )}
 
                 <div className="flex gap-2">
                   <button
                     onClick={saveMarker}
-                    className="flex-1 rounded-lg bg-cyan-500 px-3 py-2 text-sm font-bold text-white hover:bg-cyan-400"
+                    disabled={markerBusy}
+                    className="flex-1 rounded-lg bg-cyan-500 px-3 py-2 text-sm font-bold text-white hover:bg-cyan-400 disabled:opacity-50"
                   >
-                    Save marker
+                    {markerBusy ? `Uploading ${Math.round(markerUpload)}%` : 'Save marker'}
                   </button>
                   <button
                     onClick={() => setMarkerDialog(null)}
-                    className="rounded-lg bg-slate-700 px-3 py-2 text-sm font-bold text-slate-300 hover:bg-slate-600"
+                    disabled={markerBusy}
+                    className="rounded-lg bg-slate-700 px-3 py-2 text-sm font-bold text-slate-300 hover:bg-slate-600 disabled:opacity-50"
                   >
                     Cancel
                   </button>
