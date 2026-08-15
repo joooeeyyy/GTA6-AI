@@ -35,6 +35,11 @@
 //   POST   /api/v1/gta6/pins/{markerId}/media        → multipart → created media item
 //   DELETE /api/v1/gta6/pins/{markerId}/media/{id}   → admin only → { ok: true }
 //
+// Map chat room — one shared room, polled with `after` rather than socketed:
+//   GET    /api/v1/gta6/chat/messages       → ?after=<epochMs> → { messages: [...], count }
+//   POST   /api/v1/gta6/chat/messages       → body { text, ... } → created message
+//   DELETE /api/v1/gta6/chat/messages/{id}  → admin only → { ok: true }
+//
 // Site traffic — the pages report their own views, the dashboard reads the rollup:
 //   POST /api/v1/gta6/visits         → body { page } → 204, public
 //   GET  /api/v1/gta6/visits/daily   → ?days=30, admin only → { totalPageviews,
@@ -74,6 +79,8 @@ export const API = {
       `${BACKEND_URL}/api/v1/gta6/pins/${encodeURIComponent(markerId)}/media`,
     pinMediaItem: (markerId, mediaId) =>
       `/api/v1/gta6/pins/${encodeURIComponent(markerId)}/media/${encodeURIComponent(mediaId)}`,
+    chatMessages: '/api/v1/gta6/chat/messages',
+    chatMessage: (id) => `/api/v1/gta6/chat/messages/${encodeURIComponent(id)}`,
     visits: '/api/v1/gta6/visits',
     visitsDaily: '/api/v1/gta6/visits/daily',
   },

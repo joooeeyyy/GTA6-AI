@@ -4,6 +4,7 @@ import { loadMapData, saveMapData, fetchProgress, saveProgress } from './api/gta
 import { attachPinMedia, fetchPinMedia, fetchPinMediaCounts, mediaKindOf } from './api/pinMedia.js'
 import AssistantChat from './components/AssistantChat.jsx'
 import AuthBar from './components/AuthBar.jsx'
+import ChatRoom from './components/ChatRoom.jsx'
 import ClipsFeed from './components/ClipsFeed.jsx'
 import DiscordIcon from './components/DiscordIcon.jsx'
 import MapSidebar from './components/MapSidebar.jsx'
@@ -93,6 +94,8 @@ export default function App() {
   const [mobileTab, setMobileTab] = useState('map')
   // "View all clips" from the side panel: every clip as a grid, over the map.
   const [clipsGrid, setClipsGrid] = useState(false)
+  // Whether the map chat room is open (the icon in the map's top-right corner).
+  const [chatOpen, setChatOpen] = useState(false)
   // Pin the photo/video gallery is open for, and which kind it opened on:
   // { marker, filter } or null.
   const [mediaMarker, setMediaMarker] = useState(null)
@@ -1188,8 +1191,8 @@ export default function App() {
               </button>
             </div>
 
-            {/* Discord Floating Button - below the guide's chat icon, which takes
-                the top-right corner. */}
+            {/* Discord Floating Button - below the chat room icon, which takes the
+                top-right corner. */}
             {DISCORD_INVITE && (
               <div className="absolute right-3 top-[112px] z-[900]">
                 <a
@@ -1599,11 +1602,23 @@ export default function App() {
         </div>
       )}
 
-      {/* AI map guide, as a chat icon in the map's top-right corner. The narrow
-          layout puts its own toolbar across that strip, so the icon drops below
-          it there. */}
+      {/* Chat room: a chat icon in the map's top-right corner, with the room
+          hanging from it. Distinct from the AI guide below, which stays where it
+          was. The narrow layout runs its own toolbar across that strip, so both
+          drop below it there. */}
+      <button
+        onClick={() => setChatOpen((o) => !o)}
+        style={{ top: desktop ? 12 : 60 }}
+        className="absolute right-3 z-[1100] flex h-11 w-11 items-center justify-center rounded-full bg-gradient-to-br from-fuchsia-600 to-cyan-500 text-lg shadow-xl ring-1 ring-white/25 transition hover:brightness-110 active:scale-95"
+        aria-label={chatOpen ? 'Close the map chat room' : 'Open the map chat room'}
+        title={chatOpen ? 'Close chat' : 'Chat room'}
+      >
+        <span aria-hidden="true">{chatOpen ? '✕' : '💬'}</span>
+      </button>
+      {chatOpen && <ChatRoom top={desktop ? 12 : 60} onClose={() => setChatOpen(false)} />}
+
+      {/* AI map guide */}
       <AssistantChat
-        top={desktop ? 12 : 60}
         currentLocation={userLocation}
         onDirective={applyDirective}
         onRequestSetLocation={() => setTapMode('location')}

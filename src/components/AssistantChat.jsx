@@ -13,12 +13,8 @@ const GREETING = {
 }
 
 // Anchored absolutely inside the map pane rather than fixed to the viewport, so
-// the icon and its panel stay over the map instead of the clips rail beside it.
-//
-// `top` is the distance from the top of the map pane, so the caller can drop the
-// icon below whatever else is occupying that corner.
+// the bubble and its panel stay over the map instead of the clips rail beside it.
 export default function AssistantChat({
-  top = 12,
   currentLocation,
   onDirective, 
   onRequestSetLocation,
@@ -89,24 +85,19 @@ export default function AssistantChat({
 
   return (
     <>
-      {/* Launcher: a chat icon in the map's top-right corner. `top` shifts it clear
-          of the compact toolbar on narrow layouts, which occupies that strip. */}
+      {/* Launcher */}
       <button
         onClick={() => setOpen((o) => !o)}
-        style={{ top }}
-        className="absolute right-3 z-[1100] flex h-11 w-11 items-center justify-center rounded-full bg-gradient-to-br from-cyan-500 to-fuchsia-600 text-lg shadow-xl ring-1 ring-white/25 transition hover:brightness-110 active:scale-95"
-        aria-label={open ? 'Close the map guide chat' : 'Open the map guide chat'}
-        title={open ? 'Close the guide' : 'Ask the guide'}
+        className="absolute bottom-4 right-4 z-[1100] inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-cyan-500 to-fuchsia-600 px-4 py-3 text-sm font-bold text-white shadow-xl ring-1 ring-white/20 hover:brightness-110"
+        aria-label="Open map guide chat"
       >
-        <span aria-hidden="true">{open ? '✕' : '💬'}</span>
+        <span aria-hidden="true">🤖</span>
+        <span>{open ? 'Close guide' : 'Ask the guide'}</span>
       </button>
 
-      {/* Chat panel, hanging from the icon. */}
+      {/* Chat panel */}
       {open && (
-        <div
-          style={{ top: top + 52 }}
-          className="absolute right-3 z-[1100] flex h-[28rem] max-h-[calc(100%-8rem)] w-[22rem] max-w-[calc(100%-1.5rem)] flex-col overflow-hidden rounded-2xl bg-slate-900/95 text-slate-100 shadow-2xl ring-1 ring-white/10 backdrop-blur"
-        >
+        <div className="absolute bottom-20 right-4 z-[1100] flex h-[28rem] max-h-[calc(100%-6rem)] w-[22rem] max-w-[calc(100%-2rem)] flex-col overflow-hidden rounded-2xl bg-slate-900/95 text-slate-100 shadow-2xl ring-1 ring-white/10 backdrop-blur">
           {/* Header */}
           <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
             <div className="text-sm font-black">
