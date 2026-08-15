@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { TransformWrapper, TransformComponent } from 'react-zoom-pan-pinch'
 import { loadMapData, saveMapData, fetchProgress, saveProgress } from './api/gta6.js'
-import { attachPinMedia, fetchPinMediaCounts, mediaKindOf } from './api/pinMedia.js'
+import { attachPinMedia, fetchPinMedia, fetchPinMediaCounts, mediaKindOf } from './api/pinMedia.js'
 import AssistantChat from './components/AssistantChat.jsx'
 import AuthBar from './components/AuthBar.jsx'
 import ClipsFeed from './components/ClipsFeed.jsx'
@@ -45,6 +45,23 @@ function formatDistance(px) {
   return `${Math.round(px).toLocaleString()} units`
 }
 
+// Chip in the bubble above a selected pin. Inline styles because it lives inside the
+// counter-scaled marker layer, alongside the pins' own inline styling.
+function bubbleStyle(background) {
+  return {
+    background,
+    color: '#fff',
+    fontSize: 10,
+    fontWeight: 800,
+    lineHeight: 1.2,
+    padding: '4px 9px',
+    borderRadius: 9,
+    border: '1px solid rgba(255,255,255,0.55)',
+    boxShadow: '0 2px 10px rgba(0,0,0,0.7)',
+    cursor: 'pointer',
+  }
+}
+
 // Total length of a polyline through an ordered list of {x, y} points.
 function pathLength(points) {
   let px = 0
@@ -76,8 +93,12 @@ export default function App() {
   const [mobileTab, setMobileTab] = useState('map')
   // "View all clips" from the side panel: every clip as a grid, over the map.
   const [clipsGrid, setClipsGrid] = useState(false)
-  // Pin the photo/video gallery is open for ({ id, name }), or null.
+  // Pin the photo/video gallery is open for, and which kind it opened on:
+  // { marker, filter } or null.
   const [mediaMarker, setMediaMarker] = useState(null)
+  // What the selected pin is carrying: { videos, images }, or null when it has
+  // nothing. Drives the bubble offering to open the gallery.
+  const [selectedMedia, setSelectedMedia] = useState(null)
   // { [markerId]: count } for the pins that have media, so they can be badged.
   const [mediaCounts, setMediaCounts] = useState({})
   const [scale, setScale] = useState(1)
@@ -205,6 +226,28 @@ export default function App() {
       cancelled = true
     }
   }, [])
+
+  // Split the selected pin's media into videos and photos, so the bubble over it
+  // can offer the right thing. Only the selected pin is fetched, and only when the
+  // badge counts say there is something to fetch. Keyed on that count as well as
+  // the id, so an upload refreshes it.
+  const selectedId = selected?.item?.id
+  const selectedCount = selectedId ? mediaCounts[selectedId] || 0 : 0
+  useEffect(() => {
+    if (!selectedId || !selectedCount) {
+      setSelectedMedia(null)
+      return
+    }
+    let cancelled = false
+    fetchPinMedia(selectedId).then((media) => {
+      if (cancelled) return
+      const videos = media.filter((m) => m.kind === 'video').length
+      setSelectedMedia({ videos, images: media.length - videos })
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [selectedId, selectedCount])
 
   // Keep the badge in step when the gallery adds or removes something, instead of
   // refetching every count.
@@ -999,6 +1042,68 @@ export default function App() {
                       </button>
                     )
                   })}
+
+                {/* Bubble over the selected pin offering what's been posted from
+                    there. A sibling of the pins rather than a child, so its
+                    buttons aren't nested inside the pin's own button — and
+                    counter-scaled the same way so it keeps its on-screen size. */}
+                {selected && selectedMedia && !completedMarkers.has(selected.item.id) && (
+                  <div
+                    style={{
+                      position: 'absolute',
+                      left: `${(selected.item.x / mapSize.width) * 100}%`,
+                      top: `${(selected.item.y / mapSize.height) * 100}%`,
+                      width: 0,
+                      height: 0,
+                      transform: `scale(${1 / scale})`,
+                      transformOrigin: 'center',
+                      zIndex: 950,
+                      // The wrapper spans the pin; only the chips should swallow
+                      // clicks, or dragging the map here would stop working.
+                      pointerEvents: 'none',
+                    }}
+                  >
+                    <div
+                      style={{
+                        position: 'absolute',
+                        bottom: 16,
+                        left: '50%',
+                        transform: 'translateX(-50%)',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 4,
+                        alignItems: 'center',
+                        whiteSpace: 'nowrap',
+                        pointerEvents: 'auto',
+                      }}
+                    >
+                      {selectedMedia.videos > 0 && (
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            setMediaMarker({ marker: selected.item, filter: 'video' })
+                          }}
+                          style={bubbleStyle('#7c3aed')}
+                        >
+                          ▶ Click to view {selectedMedia.videos} video
+                          {selectedMedia.videos > 1 ? 's' : ''}
+                        </button>
+                      )}
+                      {selectedMedia.images > 0 && (
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            setMediaMarker({ marker: selected.item, filter: 'image' })
+                          }}
+                          style={bubbleStyle('#0891b2')}
+                        >
+                          📷 Click to view {selectedMedia.images} picture
+                          {selectedMedia.images > 1 ? 's' : ''}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
               </div>
             </TransformComponent>
 
@@ -1196,7 +1301,7 @@ export default function App() {
                       your own. Count comes from the badge map, so it reflects
                       uploads made this session too. */}
                   <button
-                    onClick={() => setMediaMarker(selected.item)}
+                    onClick={() => setMediaMarker({ marker: selected.item, filter: 'all' })}
                     className="flex w-full items-center justify-center gap-2 rounded-xl bg-cyan-500/15 py-2 text-xs font-bold text-cyan-300 ring-1 ring-cyan-400/30 transition-all hover:bg-cyan-500 hover:text-white active:scale-95"
                   >
                     <span>📷</span>
@@ -1555,7 +1660,8 @@ export default function App() {
     {/* Photos and videos players have attached to the selected pin. */}
     {mediaMarker && (
       <PinMedia
-        marker={mediaMarker}
+        marker={mediaMarker.marker}
+        initialFilter={mediaMarker.filter}
         columns={view.w >= 700 ? 2 : 1}
         onCountChange={adjustMediaCount}
         onClose={() => setMediaMarker(null)}

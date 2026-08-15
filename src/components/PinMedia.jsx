@@ -34,13 +34,22 @@ function timeAgo(ms) {
  * stage `fixed` resolves to the stage, so this covers the app either way (see
  * lib/stage.js).
  */
-export default function PinMedia({ marker, columns = 2, onClose, onCountChange }) {
+export default function PinMedia({
+  marker,
+  columns = 2,
+  initialFilter = 'all',
+  onClose,
+  onCountChange,
+}) {
   const { user, userId } = useAuth()
   const admin = isAdmin(user)
   const profileUrl = user?.photoURL || ''
 
   const [items, setItems] = useState([])
   const [loading, setLoading] = useState(true)
+  // 'all' | 'video' | 'image'. Opening from the pin's "view videos" bubble lands
+  // here already narrowed to what was asked for.
+  const [filter, setFilter] = useState(initialFilter)
   const [file, setFile] = useState(null)
   const [comment, setComment] = useState('')
   const [progress, setProgress] = useState(0)
@@ -139,6 +148,15 @@ export default function PinMedia({ marker, columns = 2, onClose, onCountChange }
   const kind = file ? mediaKindOf(file) : null
   const limitMb = (kind === 'video' ? MAX_PIN_VIDEO_BYTES : MAX_PIN_IMAGE_BYTES) / 1024 / 1024
 
+  const videoCount = items.filter((i) => i.kind === 'video').length
+  const imageCount = items.length - videoCount
+  const shown = filter === 'all' ? items : items.filter((i) => i.kind === filter)
+  const tabs = [
+    { id: 'all', label: 'All', count: items.length },
+    { id: 'video', label: 'Videos', count: videoCount },
+    { id: 'image', label: 'Photos', count: imageCount },
+  ]
+
   return (
     <div className="fixed inset-0 z-[1250] flex items-center justify-center bg-black/70 p-4">
       <div
@@ -209,13 +227,36 @@ export default function PinMedia({ marker, columns = 2, onClose, onCountChange }
             {error && <p className="mt-2 text-xs font-semibold text-rose-400">{error}</p>}
           </form>
 
+          {/* Videos / photos filter, offered once there is a mix to sort through. */}
+          {!loading && videoCount > 0 && imageCount > 0 && (
+            <div className="mb-4 flex gap-1 rounded-xl bg-slate-800/60 p-1">
+              {tabs.map((tab) => (
+                <button
+                  key={tab.id}
+                  onClick={() => setFilter(tab.id)}
+                  className={`flex-1 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                    filter === tab.id
+                      ? 'bg-slate-100 text-slate-950'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  {tab.label} ({tab.count})
+                </button>
+              ))}
+            </div>
+          )}
+
           {/* Gallery */}
           {loading ? (
             <p className="py-8 text-center text-sm text-slate-500">Loading…</p>
-          ) : items.length === 0 ? (
+          ) : shown.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-slate-700 p-8 text-center">
-              <p className="text-3xl">📷</p>
-              <p className="mt-2 font-bold">Nothing here yet</p>
+              <p className="text-3xl">{filter === 'video' ? '🎬' : '📷'}</p>
+              <p className="mt-2 font-bold">
+                {items.length === 0
+                  ? 'Nothing here yet'
+                  : `No ${filter === 'video' ? 'videos' : 'photos'} here yet`}
+              </p>
               <p className="mt-1 text-sm text-slate-400">
                 Be the first to show what this spot looks like.
               </p>
@@ -228,7 +269,7 @@ export default function PinMedia({ marker, columns = 2, onClose, onCountChange }
               className="grid items-start gap-4"
               style={{ gridTemplateColumns: `repeat(${Math.max(1, columns)}, minmax(0, 1fr))` }}
             >
-              {items.map((item) => (
+              {shown.map((item) => (
                 <figure
                   key={item.mediaId}
                   className="overflow-hidden rounded-xl bg-slate-800/60 ring-1 ring-white/10"
