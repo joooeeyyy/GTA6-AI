@@ -3,6 +3,8 @@ import { useAuth } from '../contexts/AuthContext.jsx'
 import { isAdmin } from '../config/admin.js'
 import { getAdminToken, setAdminToken } from '../lib/adminToken.js'
 import { deleteMessage, fetchMessages, sendMessage, MAX_MESSAGE_LENGTH } from '../api/chat.js'
+import { DISCORD_INVITE } from '../config/community.js'
+import DiscordIcon from './DiscordIcon.jsx'
 
 /** How often an open room asks for anything it hasn't seen. */
 const POLL_MS = 5000
@@ -144,13 +146,31 @@ export default function ChatRoom({ top = 12, onClose }) {
             room
           </span>
         </div>
-        <button
-          onClick={onClose}
-          aria-label="Close chat room"
-          className="rounded-md px-2 py-1 text-slate-400 hover:bg-white/10 hover:text-white"
-        >
-          ✕
-        </button>
+        {/* Room toolbar. The Discord link sits here rather than only in the page
+            header so the invite is reachable from inside the conversation — this
+            room is the async version of the same community. Hidden when no valid
+            invite is configured, same rule as everywhere else. */}
+        <div className="flex items-center gap-1">
+          {DISCORD_INVITE && (
+            <a
+              href={DISCORD_INVITE}
+              target="_blank"
+              rel="noopener noreferrer"
+              title="Join the community Discord"
+              className="flex items-center gap-1.5 rounded-md bg-[#5865F2] px-2 py-1 text-[11px] font-bold text-white hover:bg-[#4752C4]"
+            >
+              <DiscordIcon className="h-3.5 w-3.5" />
+              <span>Discord</span>
+            </a>
+          )}
+          <button
+            onClick={onClose}
+            aria-label="Close chat room"
+            className="rounded-md px-2 py-1 text-slate-400 hover:bg-white/10 hover:text-white"
+          >
+            ✕
+          </button>
+        </div>
       </div>
 
       <div className="flex-1 space-y-2.5 overflow-y-auto px-4 py-3 text-sm">

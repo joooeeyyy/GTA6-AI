@@ -4,6 +4,7 @@ import { loadMapData, saveMapData, fetchProgress, saveProgress } from './api/gta
 import { attachPinMedia, fetchPinMedia, fetchPinMediaCounts, mediaKindOf } from './api/pinMedia.js'
 import AssistantChat from './components/AssistantChat.jsx'
 import AuthBar from './components/AuthBar.jsx'
+import ChatPeek from './components/ChatPeek.jsx'
 import ChatRoom from './components/ChatRoom.jsx'
 import ClipsFeed from './components/ClipsFeed.jsx'
 import DiscordIcon from './components/DiscordIcon.jsx'
@@ -1606,15 +1607,23 @@ export default function App() {
           hanging from it. Distinct from the AI guide below, which stays where it
           was. The narrow layout runs its own toolbar across that strip, so both
           drop below it there. */}
-      <button
-        onClick={() => setChatOpen((o) => !o)}
+      <div
         style={{ top: desktop ? 12 : 60 }}
-        className="absolute right-3 z-[1100] flex h-11 w-11 items-center justify-center rounded-full bg-gradient-to-br from-fuchsia-600 to-cyan-500 text-lg shadow-xl ring-1 ring-white/25 transition hover:brightness-110 active:scale-95"
-        aria-label={chatOpen ? 'Close the map chat room' : 'Open the map chat room'}
-        title={chatOpen ? 'Close chat' : 'Chat room'}
+        className="absolute right-3 z-[1100] flex flex-row-reverse items-start gap-2"
       >
-        <span aria-hidden="true">{chatOpen ? '✕' : '💬'}</span>
-      </button>
+        <button
+          onClick={() => setChatOpen((o) => !o)}
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-fuchsia-600 to-cyan-500 text-lg shadow-xl ring-1 ring-white/25 transition hover:brightness-110 active:scale-95"
+          aria-label={chatOpen ? 'Close the map chat room' : 'Open the map chat room'}
+          title={chatOpen ? 'Close chat' : 'Chat room'}
+        >
+          <span aria-hidden="true">{chatOpen ? '✕' : '💬'}</span>
+        </button>
+        {/* Latest message, beside the icon on arrival. Stays mounted so that
+            opening the room retires it for good rather than re-popping when the
+            room is closed again. */}
+        <ChatPeek suppressed={chatOpen} onOpen={() => setChatOpen(true)} />
+      </div>
       {chatOpen && <ChatRoom top={desktop ? 12 : 60} onClose={() => setChatOpen(false)} />}
 
       {/* AI map guide */}
