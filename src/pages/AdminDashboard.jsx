@@ -297,10 +297,34 @@ export default function AdminDashboard() {
   }
 
   // ---- Saving ----
+  // A 401 means the backend has GTA6_ADMIN_TOKEN set and this device hasn't been
+  // given it, so ask for it and retry — same flow as deleting clips and chat
+  // messages. Without this the save just fails into the console.
+  const saveWithToken = async (write, prompt) => {
+    let result = await write()
+    if (result.unauthorized) {
+      const entered = window.prompt(prompt)
+      if (entered && entered.trim()) {
+        setAdminToken(entered)
+        result = await write(entered.trim())
+      }
+    }
+    return result
+  }
+
   const saveMap = async () => {
     setStatus('Saving map…')
-    const ok = await saveMapData(config)
-    setStatus(ok ? 'Map saved to the gta6 node. ✓' : 'Map save failed — backend gta6 endpoint may not be live yet.')
+    const result = await saveWithToken(
+      (token) => saveMapData(config, token),
+      'This backend requires an admin token to save.\nPaste GTA6_ADMIN_TOKEN:',
+    )
+    setStatus(
+      result.ok
+        ? 'Map saved to the gta6 node. ✓'
+        : result.unauthorized
+          ? 'Admin token missing or rejected — map not saved.'
+          : `Map save failed (${result.error}) — the backend gta6 endpoint may not be live yet.`,
+    )
   }
 
   const saveMissionsDoc = async () => {
@@ -316,9 +340,18 @@ export default function AdminDashboard() {
       return
     }
     setStatus('Saving missions…')
-    const ok = await saveMissions(parsed)
+    const result = await saveWithToken(
+      (token) => saveMissions(parsed, token),
+      'This backend requires an admin token to save.\nPaste GTA6_ADMIN_TOKEN:',
+    )
     setMissionsDoc(parsed)
-    setStatus(ok ? 'Missions saved to the gta6 node. ✓' : 'Missions save failed — backend gta6 endpoint may not be live yet.')
+    setStatus(
+      result.ok
+        ? 'Missions saved to the gta6 node. ✓'
+        : result.unauthorized
+          ? 'Admin token missing or rejected — missions not saved.'
+          : `Missions save failed (${result.error}) — the backend gta6 endpoint may not be live yet.`,
+    )
   }
 
   return (

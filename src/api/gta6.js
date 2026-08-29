@@ -10,11 +10,13 @@ import { getAdminToken } from '../lib/adminToken.js'
 // deletion. While that env var is unset on the backend the header is ignored, so
 // sending it costs nothing — but once it *is* set, these saves keep working instead
 // of silently 401-ing.
-function adminHeaders() {
-  const token = getAdminToken()
+// `token` overrides the stored one, so a caller that has just prompted for it can
+// retry immediately rather than depending on the write to localStorage landing first.
+function adminHeaders(token) {
+  const value = token || getAdminToken()
   return {
     'Content-Type': 'application/json',
-    ...(token ? { 'X-Gta6-Admin-Token': token } : {}),
+    ...(value ? { 'X-Gta6-Admin-Token': value } : {}),
   }
 }
 
@@ -62,22 +64,33 @@ export async function loadMapData() {
 }
 
 /**
- * Replace the shared gta6 map data (admin only). Returns true on success and
- * updates the in-memory cache so the editor reflects the save.
+ * Replace the shared gta6 map data (admin only). Updates the in-memory cache so
+ * the editor reflects the save.
+ *
+ * Reports a missing/rejected token separately rather than as a generic failure —
+ * a 401 here means "paste the token", which is worth telling the admin instead of
+ * burying in the console. Same result shape as the clip/chat deletes.
+ *
+ * @param {object} config map document to write
+ * @param {string} [token] use instead of the stored token (post-prompt retry)
+ * @returns {Promise<{ ok: boolean, unauthorized?: boolean, error?: string }>}
  */
-export async function saveMapData(config) {
+export async function saveMapData(config, token) {
   try {
     const res = await fetch(API.gta6.map, {
       method: 'PUT',
-      headers: adminHeaders(),
+      headers: adminHeaders(token),
       body: JSON.stringify(config),
     })
-    if (!res.ok) throw new Error(`HTTP ${res.status}`)
-    mapCache = config
-    return true
+    if (res.ok) {
+      mapCache = config
+      return { ok: true }
+    }
+    if (res.status === 401 || res.status === 403) return { ok: false, unauthorized: true }
+    return { ok: false, error: `HTTP ${res.status}` }
   } catch (err) {
     console.warn('[gta6] map save failed:', err.message)
-    return false
+    return { ok: false, error: err.message }
   }
 }
 
@@ -102,20 +115,30 @@ export async function loadMissions() {
   return missionsCache
 }
 
-/** Replace the mission knowledge base (admin only). Returns true on success. */
-export async function saveMissions(missionsDoc) {
+/**
+ * Replace the mission knowledge base (admin only). Same result shape and token
+ * handling as saveMapData.
+ *
+ * @param {object} missionsDoc document to write
+ * @param {string} [token] use instead of the stored token (post-prompt retry)
+ * @returns {Promise<{ ok: boolean, unauthorized?: boolean, error?: string }>}
+ */
+export async function saveMissions(missionsDoc, token) {
   try {
     const res = await fetch(API.gta6.missions, {
       method: 'PUT',
-      headers: adminHeaders(),
+      headers: adminHeaders(token),
       body: JSON.stringify(missionsDoc),
     })
-    if (!res.ok) throw new Error(`HTTP ${res.status}`)
-    missionsCache = missionsDoc
-    return true
+    if (res.ok) {
+      missionsCache = missionsDoc
+      return { ok: true }
+    }
+    if (res.status === 401 || res.status === 403) return { ok: false, unauthorized: true }
+    return { ok: false, error: `HTTP ${res.status}` }
   } catch (err) {
     console.warn('[gta6] missions save failed:', err.message)
-    return false
+    return { ok: false, error: err.message }
   }
 }
 
