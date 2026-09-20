@@ -7,6 +7,7 @@ import AuthBar from './components/AuthBar.jsx'
 import ChatPeek from './components/ChatPeek.jsx'
 import ChatRoom from './components/ChatRoom.jsx'
 import ClipsFeed from './components/ClipsFeed.jsx'
+import ClipsRewardPopup from './components/ClipsRewardPopup.jsx'
 import DiscordIcon from './components/DiscordIcon.jsx'
 import MapSidebar from './components/MapSidebar.jsx'
 import PinMedia from './components/PinMedia.jsx'
@@ -95,6 +96,13 @@ export default function App() {
   const [mobileTab, setMobileTab] = useState('map')
   // "View all clips" from the side panel: every clip as a grid, over the map.
   const [clipsGrid, setClipsGrid] = useState(false)
+  // The creator-rewards pitch, over the landing map. Open on every load — this
+  // is the first thing a visitor sees each time they open the site, so it is
+  // deliberately not remembered between visits.
+  const [showRewards, setShowRewards] = useState(true)
+  // Raised to ask the clips feed to open its share-a-clip form; see ClipsFeed's
+  // `shareNonce` prop.
+  const [shareNonce, setShareNonce] = useState(0)
   // Whether the map chat room is open (the icon in the map's top-right corner).
   const [chatOpen, setChatOpen] = useState(false)
   // Pin the photo/video gallery is open for, and which kind it opened on:
@@ -526,6 +534,15 @@ export default function App() {
     setPanelOpen(false)
     setTapMode('add')
   }, [])
+  // The landing popup's "start earning" button: close the pitch and land the
+  // reader in the share form. On the stacked layout the clips feed isn't on
+  // screen yet, so switch to its tab first.
+  const startEarning = useCallback(() => {
+    setShowRewards(false)
+    setPanelOpen(false)
+    if (!horizontal) setMobileTab('clips')
+    setShareNonce((n) => n + 1)
+  }, [horizontal])
   // Show every clip as a grid. Closes the ☰ drawer behind it on narrow layouts.
   const openClipsGrid = useCallback(() => {
     setPanelOpen(false)
@@ -1642,7 +1659,7 @@ export default function App() {
         className="flex flex-shrink-0 flex-col border-l border-white/10 bg-slate-950/95"
         style={{ width: railWidth }}
       >
-        <ClipsFeed inline onShowAll={openClipsGrid} />
+        <ClipsFeed inline shareNonce={shareNonce} onShowAll={openClipsGrid} />
       </aside>
     )}
     </div>
@@ -1675,7 +1692,11 @@ export default function App() {
     )}
 
     {!horizontal && mobileTab === 'clips' && (
-      <ClipsFeed onShowAll={openClipsGrid} onClose={() => setMobileTab('map')} />
+      <ClipsFeed
+        shareNonce={shareNonce}
+        onShowAll={openClipsGrid}
+        onClose={() => setMobileTab('map')}
+      />
     )}
 
     {/* All-clips grid, opened from the side panel. Covers the whole app — inside
@@ -1698,13 +1719,30 @@ export default function App() {
   </div>
   )
 
+  // Creator rewards, over everything, on every landing.
+  //
+  // Deliberately a sibling of the stage rather than a child of `app`: on an
+  // upright phone the stage turns the whole landscape app a quarter turn, and a
+  // dialog the reader has to tilt their head to read is worse than no dialog.
+  // Outside the transform it measures the real device viewport, so it stands
+  // upright in portrait while the turned map shows through behind it.
+  const rewardsPopup = showRewards ? (
+    <ClipsRewardPopup onClose={() => setShowRewards(false)} onShare={startEarning} />
+  ) : null
+
   // Upright phone: hand the landscape app to the rotated stage. Everything inside
   // measured the stage, so it is already laid out for the wide box.
   return stage.rotated ? (
-    <div className="rotated-stage" style={stage.style}>
-      {app}
-    </div>
+    <>
+      <div className="rotated-stage" style={stage.style}>
+        {app}
+      </div>
+      {rewardsPopup}
+    </>
   ) : (
-    app
+    <>
+      {app}
+      {rewardsPopup}
+    </>
   )
 }

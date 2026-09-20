@@ -154,11 +154,18 @@ function resolveMedia(url) {
  *
  * `onShowAll` opens the all-clips grid, which is where the rail's "View more"
  * button at the end of its preview leads.
+ *
+ * `shareNonce` lets an ancestor pop the share-a-clip form open — App raises it
+ * when the landing popup's "start earning" button is pressed. It's a counter
+ * rather than a boolean so a second press re-opens the form after the reader
+ * closed it, and so it works whether this feed was already mounted (the rail)
+ * or is mounting in response (the narrow layout's Clips tab).
  */
 export default function ClipsFeed({
   inline = false,
   grid = false,
   columns = 1,
+  shareNonce = 0,
   onShowAll,
   onClose,
 }) {
@@ -170,7 +177,7 @@ export default function ClipsFeed({
   const [loading, setLoading] = useState(true)
   const [lastVideoId, setLastVideoId] = useState(null)
   const [hasMore, setHasMore] = useState(false)
-  const [showShare, setShowShare] = useState(false)
+  const [showShare, setShowShare] = useState(shareNonce > 0)
   const [liked, setLiked] = useState(loadLiked)
   const [adminError, setAdminError] = useState('')
   // The rail shows a fixed-size preview and links to the grid for the rest, so it
@@ -213,6 +220,13 @@ export default function ClipsFeed({
     recordVisit('clips')
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  // Ancestor asked for the share form (see the prop docs above). The initial
+  // state already covers a feed that mounts with a raised nonce; this covers one
+  // that was already on screen when it was raised.
+  useEffect(() => {
+    if (shareNonce > 0) setShowShare(true)
+  }, [shareNonce])
 
   // Scrolling past the end of the rail opens the grid, alongside the "View more"
   // button. It watches a marker at the bottom of a spacer that sits *below* the
