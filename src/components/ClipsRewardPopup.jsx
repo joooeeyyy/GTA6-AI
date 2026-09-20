@@ -24,10 +24,6 @@ const STEPS = [
   },
 ]
 
-// Marks the advert as watched. Scoped to the advert only — the popup itself
-// still shows on every visit, by design.
-const AD_SEEN_KEY = 'gta6_ad_seen'
-
 /**
  * The creator-rewards pitch: vote → rank → get paid.
  *
@@ -42,31 +38,10 @@ export default function ClipsRewardPopup({ onClose, onShare }) {
   const videoRef = useRef(null)
   const [playing, setPlaying] = useState(false)
 
-  // The advert is a first-visit thing, unlike the popup around it: a returning
-  // reader has already watched it, and on a phone its 16:9 box costs ~200px of
-  // height above the button — the same height the copy below was deliberately
-  // trimmed to save. Read once at mount so it can't appear and vanish midway.
-  const [showAd] = useState(() => {
-    try {
-      return !localStorage.getItem(AD_SEEN_KEY)
-    } catch {
-      return true // Private mode or storage blocked: show it rather than throw.
-    }
-  })
-
   useEffect(() => {
     track('gta6_rewards_popup_shown')
     cardRef.current?.focus()
   }, [])
-
-  useEffect(() => {
-    if (!showAd) return
-    try {
-      localStorage.setItem(AD_SEEN_KEY, '1')
-    } catch {
-      // Worst case the advert shows again next visit. Not worth handling.
-    }
-  }, [showAd])
 
   // Nothing streams until the reader asks for it: `preload="none"` behind the
   // poster means an untouched advert costs one JPEG rather than 3.4MB racing
@@ -138,44 +113,42 @@ export default function ClipsRewardPopup({ onClose, onShare }) {
               controls. playsInline keeps iOS Safari from yanking it into its
               own fullscreen player, and the aspect box reserves the 16:9 slot
               up front so the copy below never jumps. */}
-          {showAd && (
-            <div className="relative aspect-video w-full overflow-hidden bg-black">
-              <video
-                ref={videoRef}
-                src="/mygtastar-ad.mp4"
-                poster="/mygtastar-ad-poster.jpg"
-                preload="none"
-                playsInline
-                controls={playing}
-                onEnded={() => setPlaying(false)}
-                className="h-full w-full object-cover"
-              />
+          <div className="relative aspect-video w-full overflow-hidden bg-black">
+            <video
+              ref={videoRef}
+              src="/mygtastar-ad.mp4"
+              poster="/mygtastar-ad-poster.jpg"
+              preload="none"
+              playsInline
+              controls={playing}
+              onEnded={() => setPlaying(false)}
+              className="h-full w-full object-cover"
+            />
 
-              {/* Both of these go once the clip is running — the fade would
-                  wash out the picture and the button would sit on top of the
-                  native controls. */}
-              {!playing && (
-                <>
-                  {/* Fades the poster into the card so the headline below
-                      doesn't sit against a hard cut edge. */}
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-slate-950 to-transparent"
-                  />
+            {/* Both of these go once the clip is running — the fade would
+                wash out the picture and the button would sit on top of the
+                native controls. */}
+            {!playing && (
+              <>
+                {/* Fades the poster into the card so the headline below
+                    doesn't sit against a hard cut edge. */}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-slate-950 to-transparent"
+                />
 
-                  <button
-                    onClick={play}
-                    aria-label="Play the MyGTAStar advert"
-                    className="group absolute inset-0 flex items-center justify-center bg-slate-950/30 transition hover:bg-slate-950/10"
-                  >
-                    <span className="flex h-14 w-14 items-center justify-center rounded-full bg-slate-950/70 pl-1 text-2xl text-white ring-1 ring-white/25 backdrop-blur transition group-hover:scale-110 group-hover:bg-slate-950/90">
-                      &#9654;
-                    </span>
-                  </button>
-                </>
-              )}
-            </div>
-          )}
+                <button
+                  onClick={play}
+                  aria-label="Play the MyGTAStar advert"
+                  className="group absolute inset-0 flex items-center justify-center bg-slate-950/30 transition hover:bg-slate-950/10"
+                >
+                  <span className="flex h-14 w-14 items-center justify-center rounded-full bg-slate-950/70 pl-1 text-2xl text-white ring-1 ring-white/25 backdrop-blur transition group-hover:scale-110 group-hover:bg-slate-950/90">
+                    &#9654;
+                  </span>
+                </button>
+              </>
+            )}
+          </div>
 
           {/* Tighter metrics below `sm`: on a phone this card is the whole
               screen, and every row trimmed is a row the reader doesn't scroll
