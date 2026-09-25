@@ -6,14 +6,28 @@
 // not have. What is here is the part that matters — the player, the meta, the
 // rank on both boards, and the comment thread — wired to this app's clips
 // endpoints.
+//
+// The comment thread uses the port's own comment styling
+// (.gameplay-comment-*), which ships 21 purpose-built classes. An earlier
+// version of this file rendered comments as .activity-item — the activity
+// feed's style — so all of that design sat unused and the thread looked like
+// a flat grey list.
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { ArrowLeft, Gamepad2, MessageCircle, Triangle } from 'lucide-react'
+import { ArrowLeft, Gamepad2, MessageCircle, Send, Triangle } from 'lucide-react'
 import GameplayVideo from '../components/GameplayVideo.jsx'
 import { GameplayService, GameplayApiService } from '../services/gameplayApi.js'
 import { formatCompactNumber, formatNumber, relativeTime } from '../utils/format.js'
 import { useAuth } from '../../contexts/AuthContext.jsx'
+import { sampleComments } from '../data/sampleComments.js'
 import { track } from '../../firebase.js'
+
+/** Stable colour per commenter, so an avatar does not change between renders. */
+function avatarColor(value) {
+  let hash = 0
+  for (const character of String(value)) hash = (hash * 31 + character.charCodeAt(0)) >>> 0
+  return `hsl(${hash % 360} 62% 52%)`
+}
 
 export default function Play() {
   const { slug } = useParams()
@@ -26,6 +40,9 @@ export default function Play() {
   const [commentText, setCommentText] = useState('')
   const [posting, setPosting] = useState(false)
   const [notFound, setNotFound] = useState(false)
+
+  // True only when the thread is sample data, so the UI can say so plainly.
+  const showingSamples = comments.some((comment) => comment.isSample)
 
   useEffect(() => {
     let active = true
@@ -43,8 +60,15 @@ export default function Play() {
     })
     GameplayService.fetchRanks(slug).then((value) => active && setRanks(value))
     GameplayApiService.fetchComments(slug)
-      .then((result) => active && setComments(result?.comments ?? []))
-      .catch(() => undefined)
+      .then((result) => {
+        if (!active) return
+        const real = result?.comments ?? []
+        // Samples fill an empty thread in development so the layout can be
+        // judged with content in it. They never replace real comments, and
+        // sampleComments() returns [] in a production build.
+        setComments(real.length ? real : sampleComments(slug))
+      })
+      .catch(() => active && setComments(sampleComments(slug)))
     return () => {
       active = false
     }
@@ -60,7 +84,21 @@ export default function Play() {
     event.preventDefault()
     const text = commentText.trim()
     if (!text) return
+
+    // Show it straight away. A comment box that sits still for a round trip
+    // feels broken, and this is the one interaction where hesitation reads as
+    // "it did not send". Samples drop out the moment a real one arrives.
+    const optimistic = {
+      id: `pending-${Date.now()}`,
+      username: userId || 'anonymous',
+      text,
+      createdAt: Date.now(),
+      pending: true,
+    }
+    setComments((current) => [...current.filter((c) => !c.isSample), optimistic])
+    setCommentText('')
     setPosting(true)
+
     try {
       await GameplayApiService.createComment(slug, {
         text,
@@ -68,12 +106,13 @@ export default function Play() {
         username: userId || 'anonymous',
         userProfileImageUrl: '',
       })
-      setCommentText('')
       const refreshed = await GameplayApiService.fetchComments(slug)
-      setComments(refreshed?.comments ?? [])
+      setComments(refreshed?.comments?.length ? refreshed.comments : [optimistic])
       track('gtstar_comment_created', { id: slug })
     } catch {
-      /* Leave the text in the box so the reader can retry. */
+      // Roll the optimistic row back and hand the text back to the reader.
+      setComments((current) => current.filter((c) => c.id !== optimistic.id))
+      setCommentText(text)
     } finally {
       setPosting(false)
     }
@@ -137,32 +176,57 @@ export default function Play() {
       )}
 
       <section id="gameplay-comments" className="gameplay-comments">
-        <h2>
-          <MessageCircle aria-hidden="true" /> {comments.length} {comments.length === 1 ? 'comment' : 'comments'}
-        </h2>
-        <form className="video-step-form" onSubmit={submitComment}>
+        <div className="gameplay-comments-heading">
+          <span>
+            <MessageCircle aria-hidden="true" />
+            {comments.length} {comments.length === 1 ? 'comment' : 'comments'}
+          </span>
+          {showingSamples && <span className="gts-sample-chip">Sample thread — dev only</span>}
+        </div>
+
+        <form className="gameplay-comment-form" onSubmit={submitComment}>
           <input
             type="text"
             value={commentText}
             onChange={(event) => setCommentText(event.target.value)}
             placeholder={user ? 'Add a comment' : 'Add a comment as anonymous'}
             maxLength={500}
+            aria-label="Add a comment"
           />
-          <button className="button-3d" type="submit" disabled={posting || !commentText.trim()}>
-            {posting ? 'Posting…' : 'Comment'}
+          <button type="submit" disabled={posting || !commentText.trim()}>
+            <Send aria-hidden="true" />
+            {posting ? 'Sending' : 'Send'}
           </button>
         </form>
-        {comments.map((comment) => (
-          <article className="activity-item" key={comment.id ?? `${comment.username}-${comment.createdAt}`}>
-            <div>
-              <strong>{comment.username || 'anonymous'}</strong>
-              <small>
-                {comment.text} · {relativeTime(Number(comment.createdAt) || Date.now())}
-              </small>
-            </div>
-          </article>
-        ))}
-        {comments.length === 0 && <p className="empty-state">No comments yet.</p>}
+
+        {comments.length === 0 ? (
+          // An invitation, not a dead end. The box above is the next step, so
+          // the copy points at it rather than stating a fact.
+          <p className="gameplay-comments-empty">Be the first to react to this clip.</p>
+        ) : (
+          <div className="gameplay-comment-list">
+            {comments.map((comment) => {
+              const name = comment.username || 'anonymous'
+              return (
+                <article
+                  className={`gameplay-comment gts-comment ${comment.pending ? 'is-pending' : ''}`}
+                  key={comment.id ?? `${name}-${comment.createdAt}`}
+                >
+                  <span className="gameplay-comment-avatar" style={{ background: avatarColor(name) }}>
+                    {name.charAt(0).toUpperCase()}
+                  </span>
+                  <div className="gameplay-comment-content">
+                    <strong>{name}</strong>
+                    <p>{comment.text}</p>
+                    <time>
+                      {comment.pending ? 'Sending…' : relativeTime(Number(comment.createdAt) || Date.now())}
+                    </time>
+                  </div>
+                </article>
+              )
+            })}
+          </div>
+        )}
       </section>
 
       <p className="gameplay-viewer-upvotes">
