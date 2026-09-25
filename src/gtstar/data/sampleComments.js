@@ -1,27 +1,54 @@
-// Sample comments for developing the comment UI.
+// Sample comments for previewing the comment UI with content in it.
 //
-// DEVELOPMENT ONLY, and not merely by a runtime check: the guard below is
-// `import.meta.env.DEV`, which Vite statically replaces with `false` in a
-// production build. That makes everything after it provably dead code, so
-// the bundler drops the lines entirely — they are not downloadable from
-// production, not just unrendered.
+// Active in two cases:
 //
-// An earlier version also honoured a VITE_SAMPLE_COMMENTS override. That is
-// gone on purpose: an env var Vite cannot resolve at build time keeps the
-// branch alive, and the invented comments shipped in the bundle. Working as
-// intended at runtime, but still sitting in a file anyone could read.
+//   1. `npm run dev`
+//   2. Any page opened with `?samples=1` — including on production.
+//      The flag sticks to the tab (sessionStorage) so it survives clicking
+//      through to a clip, and clears with `?samples=0` or a new tab.
 //
-// Why gate them at all: a comment sits on a real person's clip and tells
-// them a stranger reacted to their work. Inventing those in production is
-// fabricated engagement, on a site whose rewards popup tells creators
-// engagement converts to payouts and whose board ranks by it. In development
-// they are exactly what you want — a populated thread to tune spacing,
-// wrapping and overflow against, rather than designing against nothing.
+// The second case is how you look at a populated thread on the live site,
+// on your phone, on the real domain, without a local dev server. It is
+// per-viewer: it lives in your tab, so an ordinary visitor on the same page
+// at the same moment sees the real thread, which today is empty.
 //
-// To see them: `npm run dev`.
+// That scoping is the point. A comment sits on a real person's clip and
+// tells them a stranger reacted to their work. Shown to everyone, invented
+// ones are fabricated engagement on a site whose popup tells creators that
+// engagement converts to payouts and whose board ranks by it. Shown to the
+// person who asked for a preview, they are a preview. Either way the thread
+// carries a chip saying the comments are samples.
+
+const FLAG_KEY = 'gtstar.sampleComments.v1'
+
+/** Reads `?samples=1|0` and remembers it for the tab. */
+function previewFlag() {
+  if (typeof window === 'undefined') return false
+  try {
+    const param = new URLSearchParams(window.location.search).get('samples')
+    if (param === '1') {
+      sessionStorage.setItem(FLAG_KEY, '1')
+      return true
+    }
+    if (param === '0') {
+      sessionStorage.removeItem(FLAG_KEY)
+      return false
+    }
+    return sessionStorage.getItem(FLAG_KEY) === '1'
+  } catch {
+    // Private mode: honour the parameter for this page at least.
+    try {
+      return new URLSearchParams(window.location.search).get('samples') === '1'
+    } catch {
+      return false
+    }
+  }
+}
+
+const enabled = () => Boolean(import.meta.env.DEV) || previewFlag()
 
 /**
- * Sample thread for a clip, or [] in any production build.
+ * Sample thread for a clip, or [] when not previewing.
  *
  * Seeded off the clip id so a given clip always shows the same thread —
  * otherwise the list reshuffles on every render and is useless for judging
@@ -30,9 +57,8 @@
  * @param {string} gameplayId
  * @param {number} count how many to return
  */
-export function sampleComments(gameplayId = '', count = 4) {
-  // Statically false in production → everything below is dropped at build.
-  if (!import.meta.env.DEV) return []
+export function sampleComments(gameplayId = '', count = 5) {
+  if (!enabled()) return []
 
   const lines = [
     { username: 'kaz_rides', text: 'the way you clipped that corner, no notes', minutesAgo: 4 },
@@ -60,3 +86,6 @@ export function sampleComments(gameplayId = '', count = 4) {
     }
   })
 }
+
+/** True when this viewer is in preview mode, for UI that needs to say so. */
+export const sampleCommentsEnabled = enabled

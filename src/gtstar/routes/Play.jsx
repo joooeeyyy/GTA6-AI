@@ -63,9 +63,10 @@ export default function Play() {
       .then((result) => {
         if (!active) return
         const real = result?.comments ?? []
-        // Samples fill an empty thread in development so the layout can be
-        // judged with content in it. They never replace real comments, and
-        // sampleComments() returns [] in a production build.
+        // Samples fill an empty thread so the layout can be judged with
+        // content in it. They never replace real comments, and they only
+        // appear in dev or for a viewer who opened ?samples=1 — see
+        // data/sampleComments.js.
         setComments(real.length ? real : sampleComments(slug))
       })
       .catch(() => active && setComments(sampleComments(slug)))
@@ -181,7 +182,7 @@ export default function Play() {
             <MessageCircle aria-hidden="true" />
             {comments.length} {comments.length === 1 ? 'comment' : 'comments'}
           </span>
-          {showingSamples && <span className="gts-sample-chip">Sample thread — dev only</span>}
+          {showingSamples && <span className="gts-sample-chip">Sample comments — preview</span>}
         </div>
 
         <form className="gameplay-comment-form" onSubmit={submitComment}>
