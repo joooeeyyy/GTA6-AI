@@ -27,6 +27,48 @@ const CUT_MS = 180
 const twitchStill = (login) =>
   `https://static-cdn.jtvnw.net/previews-ttv/live_user_${login}-440x248.jpg`
 
+// Stream-chat atmosphere for the opener.
+//
+// Deliberately reactions to gameplay, not reviews of GTstar. Every clip in
+// the feed has commentsCount 0, so there are no real comments to show — and
+// inventing "best site ever" testimonials would be putting words in users'
+// mouths. Reactions read as the ambience of a stream, which is what they are,
+// and make no claim about anybody's opinion of the product.
+const CHAT_LINES = [
+  { user: 'Kaz', text: 'no wayyy 😭', hue: 292 },
+  { user: 'm1lo', text: 'GG', hue: 190 },
+  { user: 'Sn3ak', text: 'that shot tho 🔥', hue: 42 },
+  { user: 'Ravn', text: 'run it back', hue: 0 },
+  { user: 'byteme', text: 'clip it CLIP IT', hue: 132 },
+  { user: 'Tay', text: 'how is that even possible', hue: 262 },
+  { user: 'joro', text: 'chat did you see that', hue: 24 },
+  { user: 'Nix', text: 'absolute cinema 🎬', hue: 200 },
+  { user: 'pip', text: 'W', hue: 330 },
+  { user: 'dara_', text: 'replay it slow 👀', hue: 88 },
+]
+
+/**
+ * Bubbles scheduled across the two seconds, alternating sides so the centre
+ * logo stays readable. Built once per mount so they do not reshuffle.
+ */
+function useChatBubbles(count = 8) {
+  return useMemo(
+    () =>
+      Array.from({ length: count }, (_, i) => {
+        const line = CHAT_LINES[i % CHAT_LINES.length]
+        return {
+          ...line,
+          id: i,
+          side: i % 2 === 0 ? 'left' : 'right',
+          // Two staggered columns, so consecutive bubbles never overlap.
+          bottom: 12 + Math.floor(i / 2) * 15 + (i % 2) * 5,
+          delay: 140 + i * 165,
+        }
+      }),
+    [count],
+  )
+}
+
 /** Confetti pieces, generated once so they do not reshuffle on re-render. */
 function usePieces(count = 26) {
   return useMemo(
@@ -53,6 +95,7 @@ export default function IntroSplash({ onDone }) {
   const [leaving, setLeaving] = useState(false)
   const finished = useRef(false)
   const pieces = usePieces()
+  const bubbles = useChatBubbles()
 
   // Real clips take over from the placeholder montage as soon as they land.
   useEffect(() => {
@@ -119,6 +162,20 @@ export default function IntroSplash({ onDone }) {
       </div>
 
       <div className="gts-intro-flash" />
+
+      {/* Stream chat drifting up either side of the logo. */}
+      <div className="gts-chat">
+        {bubbles.map((b) => (
+          <span
+            key={b.id}
+            className={`gts-chat-bubble gts-chat-${b.side}`}
+            style={{ bottom: `${b.bottom}%`, animationDelay: `${b.delay}ms` }}
+          >
+            <i style={{ color: `hsl(${b.hue} 85% 68%)` }}>{b.user}</i>
+            {b.text}
+          </span>
+        ))}
+      </div>
 
       <div className="gts-intro-center">
         <img className="gts-intro-logo" src="/gtstar-logo.svg" alt="" />
