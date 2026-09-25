@@ -1147,3 +1147,126 @@
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
+
+/* ============================================================== clip page
+ * Layout for /play/:slug.
+ *
+ * This page previously reused GTstar's .gameplay-viewer classes, which are
+ * built for its fullscreen swipe deck: position:fixed, inset:0,
+ * overflow:hidden, with a 44px round close button and a media slot at
+ * height:100%. On a normal routed page that made the whole thing a fixed,
+ * unscrollable overlay — the comment thread was rendered but unreachable.
+ *
+ * These are page styles instead. The comment thread keeps the port's
+ * .gameplay-comment-* classes, which are panel styles and transfer fine.
+ */
+.gtstar-app .gts-play {
+  display: grid;
+  gap: 18px;
+  padding: 26px 0 80px;
+  text-align: left;
+}
+
+.gtstar-app .gts-play-back {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 7px;
+  min-height: 38px;
+  padding: 0 16px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.gtstar-app .gts-play-back svg { width: 15px; height: 15px; }
+
+/* The player. An aspect box rather than height:100%, because in normal flow
+   the parent has no height for a percentage to resolve against. */
+.gtstar-app .gts-play-media {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: #000;
+  box-shadow: 0 8px 0 rgba(21, 21, 21, 0.06);
+}
+
+.gtstar-app .gts-play-media .gameplay-viewer-video {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  height: auto;
+  border: 0;
+  /* contain, not cover: a clip should not be cropped to fit the frame. */
+  object-fit: contain;
+}
+
+/* Portrait sources (TikTok) get a taller box so they are not letterboxed
+   into a sliver. */
+.gtstar-app .gts-play-media:has(iframe[src*="tiktok"]) .gameplay-viewer-video {
+  aspect-ratio: 9 / 16;
+  max-height: 70vh;
+  margin-inline: auto;
+  width: auto;
+}
+
+.gtstar-app .gts-play-header { display: grid; gap: 8px; }
+
+.gtstar-app .gts-play-header h1 {
+  margin: 0;
+  font-size: clamp(22px, 2.6vw, 30px);
+  font-weight: 700;
+  letter-spacing: -0.035em;
+  line-height: 1.15;
+}
+
+.gtstar-app .gts-play-header p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.55; }
+
+.gtstar-app .gts-play-upvotes {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.gtstar-app .gts-play-upvotes svg { width: 14px; height: 14px; color: var(--primary); }
+
+/* The thread is the reason most people open this page from the feed, so it
+   gets a card of its own rather than trailing off the bottom. */
+.gtstar-app .gts-play .gameplay-comments {
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.72);
+}
+
+.gtstar-app .gts-play .gameplay-comments-heading { margin-bottom: 12px; font-size: 13px; }
+.gtstar-app .gts-play .gameplay-comment-form input { height: 38px; font-size: 13px; }
+
+@media (min-width: 1024px) {
+  /* Two columns on desktop: the clip stays put while the thread scrolls
+     beside it, instead of the comments sitting a screen below the video. */
+  .gtstar-app .gts-play {
+    grid-template-columns: minmax(0, 1fr) 380px;
+    align-items: start;
+    column-gap: 32px;
+  }
+
+  .gtstar-app .gts-play-back { grid-column: 1 / -1; }
+  .gtstar-app .gts-play-media { grid-column: 1; }
+  .gtstar-app .gts-play-header { grid-column: 1; }
+  .gtstar-app .gts-play .creator-stats-card { grid-column: 1; }
+  .gtstar-app .gts-play-upvotes { grid-column: 1; }
+
+  .gtstar-app .gts-play .gameplay-comments {
+    grid-column: 2;
+    grid-row: 2 / 6;
+    position: sticky;
+    top: 88px;
+  }
+}

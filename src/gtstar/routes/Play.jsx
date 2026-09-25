@@ -121,7 +121,7 @@ export default function Play() {
 
   if (notFound) {
     return (
-      <main className="page-width">
+      <main className="page-width gts-play">
         <p className="empty-state">That gameplay could not be found.</p>
         <button className="button-3d" type="button" onClick={() => navigate('/')}>
           <ArrowLeft aria-hidden="true" /> Back to the board
@@ -132,21 +132,23 @@ export default function Play() {
 
   if (!gameplay) {
     return (
-      <main className="page-width">
+      <main className="page-width gts-play">
         <p className="empty-state">Loading gameplay…</p>
       </main>
     )
   }
 
   return (
-    <main className="page-width gameplay-viewer">
-      <button className="gameplay-viewer-close button-3d button-3d-small" type="button" onClick={() => navigate('/')}>
-        <ArrowLeft aria-hidden="true" /> Back
+    <main className="page-width gts-play">
+      <button className="gts-play-back button-3d button-3d-small" type="button" onClick={() => navigate('/')}>
+        <ArrowLeft aria-hidden="true" /> Back to the board
       </button>
 
-      <GameplayVideo gameplay={gameplay} />
+      <div className="gts-play-media">
+        <GameplayVideo gameplay={gameplay} />
+      </div>
 
-      <header className="gameplay-viewer-header">
+      <header className="gts-play-header">
         <h1>{gameplay.title}</h1>
         <small className="gameplay-card-meta">
           <Gamepad2 aria-hidden="true" />
@@ -230,7 +232,7 @@ export default function Play() {
         )}
       </section>
 
-      <p className="gameplay-viewer-upvotes">
+      <p className="gts-play-upvotes">
         <Triangle aria-hidden="true" /> {formatCompactNumber(gameplay.upvoteCount)} upvotes
       </p>
     </main>
