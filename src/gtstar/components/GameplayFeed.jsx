@@ -51,6 +51,47 @@ function Card({ gameplay, position, onOpen, onComments, side }) {
   const [upvoteAnimation, setUpvoteAnimation] = useState(false)
   const [upvoteCount, setUpvoteCount] = useState(gameplay.upvoteCount)
   const [thumbnailFailed, setThumbnailFailed] = useState(false)
+  // Latest comment, surfaced on the card itself. A count tells you a thread
+  // exists; the actual line is what makes someone open it.
+  const [latest, setLatest] = useState(null)
+  const [bubbleOn, setBubbleOn] = useState(false)
+
+  useEffect(() => {
+    if (side || !gameplay.commentsCount) return undefined
+    let active = true
+    GameplayApiService.fetchComments(gameplay.id)
+      .then((result) => {
+        const all = result?.comments ?? []
+        if (!active || !all.length) return
+        // Newest last from the API, so take the tail.
+        const newest = [...all].sort((a, b) => Number(a.createdAt) - Number(b.createdAt)).at(-1)
+        setLatest(newest)
+      })
+      .catch(() => undefined)
+    return () => {
+      active = false
+    }
+  }, [gameplay.id, gameplay.commentsCount, side])
+
+  // In, hold, out, pause, repeat. Staggered off the id so a column of cards
+  // does not pulse in unison, which would read as a glitch rather than life.
+  useEffect(() => {
+    if (!latest) return undefined
+    const stagger = (gameplay.id.charCodeAt(0) % 5) * 700
+    let cancelled = false
+    const timers = []
+    const loop = () => {
+      if (cancelled) return
+      setBubbleOn(true)
+      timers.push(window.setTimeout(() => setBubbleOn(false), 4200))
+      timers.push(window.setTimeout(loop, 7600))
+    }
+    timers.push(window.setTimeout(loop, 900 + stagger))
+    return () => {
+      cancelled = true
+      timers.forEach(window.clearTimeout)
+    }
+  }, [latest, gameplay.id])
 
   const openGameplay = () => {
     track('gtstar_gameplay_opened', { id: gameplay.id })
@@ -120,6 +161,21 @@ function Card({ gameplay, position, onOpen, onComments, side }) {
           <Play aria-label="Play gameplay" />
         )}
       </Link>
+
+      {latest && (
+        <span
+          className={`gts-card-bubble ${bubbleOn ? 'is-on' : ''}`}
+          aria-hidden="true"
+          onClick={(event) => {
+            event.preventDefault()
+            event.stopPropagation()
+            onComments?.(gameplay)
+          }}
+        >
+          <i>{latest.username || 'anonymous'}</i>
+          {latest.text}
+        </span>
+      )}
 
       <div className="gameplay-copy">
         <div className="gameplay-card-title">

@@ -1270,3 +1270,74 @@
     top: 88px;
   }
 }
+
+/* ------------------------------------------------- latest comment on a card
+ * The newest comment pops over the clip thumbnail, holds, and leaves, on a
+ * loop. A comment count tells you a thread exists; the line itself is what
+ * makes someone open it.
+ *
+ * The card is the positioning context (.gameplay-card is already
+ * position:relative in the port), so this anchors to the thumbnail corner.
+ */
+.gtstar-app .gts-card-bubble {
+  position: absolute;
+  top: 6px;
+  left: 58px;
+  z-index: 3;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  max-width: min(72%, 320px);
+  padding: 6px 11px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 14px 14px 14px 4px;
+  background: rgba(14, 14, 18, 0.9);
+  color: #fff;
+  cursor: pointer;
+  font-size: 12px;
+  line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.3);
+  /* Hidden by default and driven by .is-on, rather than an infinite CSS
+     animation, so the JS decides the rhythm and can stagger cards. */
+  opacity: 0;
+  transform: translateY(6px) scale(0.92);
+  transform-origin: bottom left;
+  transition: opacity 340ms ease, transform 340ms cubic-bezier(0.18, 1.2, 0.4, 1);
+  pointer-events: none;
+}
+
+.gtstar-app .gts-card-bubble.is-on {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  pointer-events: auto;
+}
+
+.gtstar-app .gts-card-bubble i {
+  flex: 0 0 auto;
+  color: var(--secondary);
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 800;
+}
+
+/* On a phone the card is tight and the bubble would cover the title, so it
+   sits along the bottom of the thumbnail instead of over the copy. */
+@media (max-width: 560px) {
+  .gtstar-app .gts-card-bubble {
+    top: auto;
+    bottom: 6px;
+    left: 34px;
+    max-width: calc(100% - 44px);
+    font-size: 11px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gtstar-app .gts-card-bubble { transition: opacity 200ms ease; transform: none; }
+  .gtstar-app .gts-card-bubble.is-on { transform: none; }
+}
