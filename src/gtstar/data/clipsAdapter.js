@@ -1,0 +1,96 @@
+// Bridges this app's clips feed onto the shape GTstar's components expect.
+//
+// GTstar was written against its own `/v1/gameplays` API, which exists only as
+// source in that repo and has never been deployed. Rather than ship a landing
+// page with nothing behind it, the ported components read the clips this app
+// already serves from `/api/v1/gta6/videos` — real data, already populated.
+//
+// The two models line up closely enough that the mapping is mechanical:
+//
+//   videoId      → id                 likes        → upvoteCount
+//   title        → title              views        → views
+//   videoUrl     → sourceUrl          createdAt    → postedAt / createdAt
+//   caption      → description        thumbnailUrl → thumbnailUrl
+//   username / userProfileImageUrl    → creator
+//
+// Three fields have no clip equivalent and are derived instead: `platform`
+// comes from the video host, and `gameCategory` / `contentCategory` fall back
+// to sensible defaults (see below) because clips are not categorised yet.
+
+/**
+ * Which player GTstar should embed. Derived from the host rather than stored,
+ * since clips only ever carry a raw URL.
+ * @returns {import('../domain/gameplay.js').SocialPlatform}
+ */
+export function platformOf(url) {
+  try {
+    const host = new URL(url).hostname.replace(/^www\./, '').toLowerCase()
+    if (host === 'youtu.be' || host.endsWith('youtube.com')) return 'youtube'
+    if (host.endsWith('twitch.tv')) return 'twitch'
+    if (host.endsWith('tiktok.com')) return 'tiktok'
+    if (host.endsWith('kick.com')) return 'kick'
+    if (host.endsWith('facebook.com') || host.endsWith('fb.watch')) return 'facebook'
+  } catch {
+    /* Malformed or relative URL — fall through. */
+  }
+  // Uploaded clips are served from our own storage, so there is no third-party
+  // player. `youtube` is wrong for those; GameplayVideo falls back to a direct
+  // <video> for anything it cannot embed, which is what we want here.
+  return 'other'
+}
+
+/** A stable colour per creator, so avatars do not change between renders. */
+function avatarSeed(name) {
+  let hash = 0
+  for (const character of String(name)) hash = (hash * 31 + character.charCodeAt(0)) >>> 0
+  return hash
+}
+
+/**
+ * One clip → one gameplay.
+ * @param {object} clip a video from `/api/v1/gta6/videos`
+ * @returns {object} the gameplay shape GTstar components consume
+ */
+export function clipToGameplay(clip) {
+  const username = clip.username || clip.userId || 'anonymous'
+  return {
+    id: clip.videoId,
+    creator: {
+      id: clip.userId || username,
+      username,
+      displayName: username,
+      avatarUrl: clip.userProfileImageUrl || undefined,
+      // Clips have no channel model. The Twitch link a sharer optionally
+      // attaches is the closest thing, so it stands in as the default channel.
+      defaultChannelId: clip.userId || username,
+      defaultChannelUrl: clip.twitchUrl || undefined,
+      defaultChannelPlatform: clip.twitchUrl ? 'twitch' : undefined,
+      avatarSeed: avatarSeed(username),
+    },
+    // A clip may carry only a caption, and GTstar's cards always render a
+    // title, so fall back rather than showing an empty heading.
+    title: clip.title || clip.caption || 'Untitled clip',
+    description: clip.caption || undefined,
+    thumbnailUrl: clip.thumbnailUrl || undefined,
+    // Every clip on this site is GTA footage, which is the whole premise, so
+    // defaulting the game is honest rather than lazy. Content type genuinely
+    // is unknown — `gameplay` is the neutral bucket.
+    gameCategory: 'gta',
+    contentCategory: 'gameplay',
+    platform: platformOf(clip.videoUrl || ''),
+    sourceUrl: clip.videoUrl || '',
+    views: Number(clip.views) || 0,
+    upvoteCount: Number(clip.likes) || 0,
+    commentsCount: Number(clip.commentsCount) || 0,
+    // Clips are uploads, never livestreams. Kept so the live rail and the
+    // `?live=true` filter have a field to read instead of undefined.
+    isLive: false,
+    postedAt: Number(clip.createdAt) || 0,
+    createdAt: Number(clip.createdAt) || 0,
+  }
+}
+
+/** Applies a position to each gameplay, 1-indexed, for the leaderboard rails. */
+export function withPositions(gameplays) {
+  return gameplays.map((gameplay, index) => ({ ...gameplay, position: index + 1 }))
+}

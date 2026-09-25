@@ -1,0 +1,421 @@
+// GTstar's feed, ported from outlaunch/web/app/components/gameplay-feed.tsx.
+//
+// The layout, chips, ranking markers, infinite scroll and card design are the
+// original's. What changed is everything that touched GTstar's backend:
+//
+//  - Upvotes call this app's like/unlike clip endpoints. GTstar had a
+//    per-user upvote record and a server-timed three-second watch gate before
+//    a vote counted; the clips API has neither, so "have I upvoted this" is
+//    read from the same localStorage key the map's clips rail uses
+//    (gta6clips.liked.v1) and the two stay in sync.
+//  - Per-card counts come from the gameplay itself. GTstar re-fetched
+//    /counts per card on mount; clips already carry views, likes and comment
+//    counts in the list payload, so that request would be pure overhead.
+//  - The "Latest activity" panel only renders when there is activity to show.
+//    This app has no activity feed, so it stays hidden rather than rendering
+//    an empty titled box.
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { Gamepad2, MessageCircle, Play, Search, Triangle } from 'lucide-react'
+import SelectDropdown from './SelectDropdown.jsx'
+import { GameplayService, GameplayApiService } from '../services/gameplayApi.js'
+import { gameCategories, gameplayCategories, categoryLabel } from '../domain/gameplay.js'
+import { formatCompactNumber, formatNumber, relativeTime } from '../utils/format.js'
+import { track } from '../../firebase.js'
+
+// Shared with src/components/ClipsFeed.jsx on purpose: a clip liked from the
+// map rail should read as upvoted here, and vice versa.
+const LIKED_KEY = 'gta6clips.liked.v1'
+
+function loadLiked() {
+  try {
+    return new Set(JSON.parse(localStorage.getItem(LIKED_KEY)) || [])
+  } catch {
+    return new Set()
+  }
+}
+
+function persistLiked(set) {
+  try {
+    localStorage.setItem(LIKED_KEY, JSON.stringify([...set]))
+  } catch {
+    /* Private mode — the vote still lands on the server, it just won't persist. */
+  }
+}
+
+// Positions that earn a "TOP n" divider in the list. From the original.
+const rankingMilestones = new Set([10, 20, 50, 100])
+
+function Card({ gameplay, position, onOpen, onComments, side }) {
+  const [upvoted, setUpvoted] = useState(() => loadLiked().has(gameplay.id))
+  const [upvoteAnimation, setUpvoteAnimation] = useState(false)
+  const [upvoteCount, setUpvoteCount] = useState(gameplay.upvoteCount)
+  const [thumbnailFailed, setThumbnailFailed] = useState(false)
+
+  const openGameplay = () => {
+    track('gtstar_gameplay_opened', { id: gameplay.id })
+    onOpen?.(gameplay)
+  }
+
+  const upvote = async () => {
+    const liked = loadLiked()
+    const already = liked.has(gameplay.id)
+
+    // Optimistic: the button is the whole interaction, so it has to respond
+    // now and reconcile later rather than wait on the round trip.
+    if (already) liked.delete(gameplay.id)
+    else liked.add(gameplay.id)
+    persistLiked(liked)
+    setUpvoted(!already)
+    setUpvoteCount((count) => Math.max(0, count + (already ? -1 : 1)))
+    if (!already) {
+      setUpvoteAnimation(true)
+      window.setTimeout(() => setUpvoteAnimation(false), 700)
+    }
+
+    try {
+      await (already ? GameplayApiService.removeUpvote(gameplay.id) : GameplayApiService.upvote(gameplay.id))
+      track(already ? 'gtstar_gameplay_unupvoted' : 'gtstar_gameplay_upvoted', { id: gameplay.id })
+    } catch {
+      // Put it back the way it was; a vote that silently failed is worse than
+      // one that visibly bounced.
+      const reverted = loadLiked()
+      if (already) reverted.add(gameplay.id)
+      else reverted.delete(gameplay.id)
+      persistLiked(reverted)
+      setUpvoted(already)
+      setUpvoteCount((count) => Math.max(0, count + (already ? 1 : -1)))
+    }
+  }
+
+  const featured = !side && position !== undefined && position <= 3
+
+  return (
+    <article
+      className={`gameplay-card ${featured ? `featured-gameplay featured-${position}` : ''}`}
+      role={onOpen ? 'button' : undefined}
+      tabIndex={onOpen ? 0 : undefined}
+      onClick={openGameplay}
+      onKeyDown={(event) => {
+        if (onOpen && (event.key === 'Enter' || event.key === ' ')) {
+          event.preventDefault()
+          openGameplay()
+        }
+      }}
+    >
+      {!side && (
+        <div className={`gameplay-position ${featured ? `gameplay-position-${position}` : ''}`}>
+          {position ? `#${position}` : ''}
+        </div>
+      )}
+
+      <Link
+        className={`gameplay-thumb ${gameplay.platform === 'tiktok' ? 'gameplay-thumb-portrait' : 'gameplay-thumb-landscape'}`}
+        to={`/play/${encodeURIComponent(gameplay.id)}`}
+        onClick={(event) => event.stopPropagation()}
+      >
+        {gameplay.thumbnailUrl && !thumbnailFailed ? (
+          <img src={gameplay.thumbnailUrl} alt="" onError={() => setThumbnailFailed(true)} />
+        ) : (
+          <Play aria-label="Play gameplay" />
+        )}
+      </Link>
+
+      <div className="gameplay-copy">
+        <div className="gameplay-card-title">
+          <strong>{gameplay.title}</strong>
+        </div>
+        <p>
+          {gameplay.description ||
+            `${categoryLabel(gameplay.gameCategory)} · ${categoryLabel(gameplay.contentCategory)}`}
+        </p>
+        {side === 'recent' ? (
+          <small className="side-card-meta">
+            <span>{formatNumber(gameplay.views)} views</span>
+            <i>·</i>
+            <span>{relativeTime(gameplay.createdAt)}</span>
+          </small>
+        ) : side === 'live' ? (
+          <small className="side-card-meta">
+            <span>{relativeTime(gameplay.createdAt)}</span>
+          </small>
+        ) : (
+          <small className="gameplay-card-meta">
+            <Gamepad2 aria-hidden="true" />
+            <span>{gameplay.creator.displayName}</span>
+            <i>·</i>
+            <span>{relativeTime(gameplay.postedAt)}</span>
+            <i>·</i>
+            <span>{formatNumber(gameplay.views)} views</span>
+          </small>
+        )}
+      </div>
+
+      <div className="gameplay-stats">
+        {side ? (
+          <button
+            className={`side-action button-3d button-3d-small ${side === 'live' ? 'side-action-live' : ''}`}
+            type="button"
+            onClick={(event) => {
+              event.preventDefault()
+              event.stopPropagation()
+              onOpen?.(gameplay)
+            }}
+          >
+            {side === 'live' ? 'Watch' : 'View'}
+          </button>
+        ) : (
+          <div className="gameplay-card-actions">
+            <button
+              className="upvote-button comment-count-button"
+              type="button"
+              aria-label={`${formatCompactNumber(gameplay.commentsCount)} comments`}
+              title="View comments"
+              onClick={(event) => {
+                event.preventDefault()
+                event.stopPropagation()
+                onComments?.(gameplay)
+              }}
+            >
+              <MessageCircle aria-hidden="true" />
+              <span>{formatCompactNumber(gameplay.commentsCount)}</span>
+            </button>
+            <button
+              className={`upvote-button ${upvoted ? 'upvoted' : ''} ${upvoteAnimation ? 'upvote-animated' : ''}`}
+              type="button"
+              aria-label={`${formatCompactNumber(upvoteCount)} upvotes`}
+              aria-pressed={upvoted}
+              title={upvoted ? 'Remove upvote' : 'Upvote gameplay'}
+              onClick={(event) => {
+                event.preventDefault()
+                event.stopPropagation()
+                void upvote()
+              }}
+            >
+              <Triangle aria-hidden="true" fill={upvoted ? 'currentColor' : 'none'} />
+              <span>{formatCompactNumber(upvoteCount)}</span>
+            </button>
+          </div>
+        )}
+      </div>
+    </article>
+  )
+}
+
+export function GameplayFeed({
+  initial,
+  nextCursor: initialCursor = null,
+  sort = 'all-time',
+  gameCategory: initialGameCategory = '',
+  contentCategory: initialContentCategory = '',
+  latestActivity = [],
+  onFiltersChange,
+  onOpen,
+  onComments,
+  mobileLive,
+}) {
+  const [gameCategory, setGameCategory] = useState(initialGameCategory)
+  const [contentCategory, setContentCategory] = useState(initialContentCategory)
+  const [search, setSearch] = useState('')
+  const [items, setItems] = useState(initial)
+  const [nextCursor, setNextCursor] = useState(initialCursor)
+  const [loadingMore, setLoadingMore] = useState(false)
+  const loadingMoreRef = useRef(false)
+  const [loadMoreError, setLoadMoreError] = useState('')
+  const paginationSentinel = useRef(null)
+
+  useEffect(() => {
+    setGameCategory(initialGameCategory)
+    setContentCategory(initialContentCategory)
+  }, [initialGameCategory, initialContentCategory])
+
+  useEffect(() => {
+    setItems(initial)
+    setNextCursor(initialCursor)
+    setLoadMoreError('')
+  }, [initial, initialCursor])
+
+  const loadMore = useCallback(async () => {
+    if (!nextCursor || loadingMoreRef.current) return
+    loadingMoreRef.current = true
+    setLoadingMore(true)
+    setLoadMoreError('')
+    try {
+      const page = await GameplayService.fetchPage(
+        sort,
+        nextCursor,
+        20,
+        gameCategory || undefined,
+        contentCategory || undefined,
+      )
+      setItems((current) => [
+        ...current,
+        ...page.gameplays.map((gameplay, index) => ({ ...gameplay, position: current.length + index + 1 })),
+      ])
+      setNextCursor(page.nextCursor)
+    } catch {
+      setLoadMoreError('Could not load more gameplays. Try again.')
+    } finally {
+      loadingMoreRef.current = false
+      setLoadingMore(false)
+    }
+  }, [nextCursor, sort, gameCategory, contentCategory])
+
+  // Load the next page well before the reader reaches the end, so scrolling
+  // never visibly stalls. 700px of lead time, as in the original.
+  useEffect(() => {
+    const sentinel = paginationSentinel.current
+    if (!sentinel || !nextCursor || loadMoreError) return
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) void loadMore()
+      },
+      { rootMargin: '700px 0px' },
+    )
+    observer.observe(sentinel)
+    return () => observer.disconnect()
+  }, [nextCursor, loadingMore, loadMoreError, loadMore])
+
+  const normalizedSearch = search.trim().toLowerCase()
+  const visibleItems = normalizedSearch
+    ? items.filter((gameplay) =>
+        `${gameplay.title} ${gameplay.creator.displayName} ${gameplay.creator.username}`
+          .toLowerCase()
+          .includes(normalizedSearch),
+      )
+    : items
+
+  const updateGameCategory = (value) => {
+    setGameCategory(value)
+    onFiltersChange?.(value, contentCategory)
+  }
+  const updateContentCategory = (value) => {
+    setContentCategory(value)
+    onFiltersChange?.(gameCategory, value)
+  }
+
+  return (
+    <section className="gameplay-feed">
+      <div className="feed-filters">
+        <label className="search-field">
+          <Search aria-hidden="true" />
+          <input
+            type="search"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Search gameplays or creators"
+          />
+        </label>
+        <SelectDropdown
+          value={gameCategory}
+          onChange={updateGameCategory}
+          aria-label="Filter by game"
+          options={[
+            { value: '', label: 'All games' },
+            ...gameCategories.map((value) => ({ value, label: categoryLabel(value) })),
+          ]}
+        />
+      </div>
+
+      <div className="content-chips-wrap">
+        <div className="content-chips" aria-label="Gameplay types">
+          <button
+            className={`button-3d button-3d-small ${!contentCategory ? 'active' : ''}`}
+            type="button"
+            aria-pressed={!contentCategory}
+            onClick={() => updateContentCategory('')}
+          >
+            All types
+          </button>
+          {gameplayCategories.map((value) => (
+            <button
+              className={`button-3d button-3d-small ${contentCategory === value ? 'active' : ''}`}
+              type="button"
+              aria-pressed={contentCategory === value}
+              key={value}
+              onClick={() => updateContentCategory(value)}
+            >
+              {categoryLabel(value)}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="gameplay-list">
+        {visibleItems.map((gameplay, index) => {
+          const rank = gameplay.position ?? index + 1
+          // The original drops the live rail and activity panel in after the
+          // third card, or at the end when the feed is shorter than that.
+          const afterTopThree = index === 2
+          const shortFeedTail = visibleItems.length < 3 && index === visibleItems.length - 1
+          return (
+            <Fragment key={gameplay.id}>
+              <Card gameplay={gameplay} position={gameplay.position} onOpen={onOpen} onComments={onComments} />
+              {rankingMilestones.has(rank) && (
+                <div className="ranking-threshold-marker" aria-label={`Top ${rank}`}>
+                  <span>TOP {rank}</span>
+                </div>
+              )}
+              {(afterTopThree || shortFeedTail) && (
+                <>
+                  {latestActivity.length > 0 && (
+                    <div className="latest-activity-panel">
+                      <h3>
+                        <span />
+                        Latest activity
+                      </h3>
+                      <div className="activity-items">
+                        {latestActivity.map((activity) => (
+                          <div className="activity-item" key={activity.id}>
+                            <div>
+                              <strong>{activity.actorName}</strong>
+                              <small>{activity.summary}</small>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  {afterTopThree && mobileLive && <div className="mobile-live-streams">{mobileLive}</div>}
+                </>
+              )}
+            </Fragment>
+          )
+        })}
+        {visibleItems.length === 0 && <p className="empty-state">No matching gameplays yet.</p>}
+      </div>
+
+      {nextCursor && (
+        <div className="feed-pagination-sentinel" ref={paginationSentinel} aria-live="polite">
+          {loadingMore && <span>Loading gameplays…</span>}
+          {loadMoreError && (
+            <div role="alert">
+              <span>{loadMoreError} </span>
+              <button type="button" onClick={() => setLoadMoreError('')}>
+                Retry
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+    </section>
+  )
+}
+
+export function SideList({ title, items, sort, onOpen }) {
+  const query = new URLSearchParams()
+  if (items[0]?.creator.username) query.set('creator', items[0].creator.username)
+  if (sort === 'live') query.set('live', 'true')
+  if (!items.length) return null
+  return (
+    <aside className={`side-list side-list-${sort}`}>
+      <div className="side-list-heading">
+        <h3>{title}</h3>
+        <Link to={`/?${query.toString()}`}>See more →</Link>
+      </div>
+      {items.slice(0, 5).map((gameplay) => (
+        <Card key={gameplay.id} gameplay={gameplay} onOpen={onOpen} side={sort} />
+      ))}
+    </aside>
+  )
+}

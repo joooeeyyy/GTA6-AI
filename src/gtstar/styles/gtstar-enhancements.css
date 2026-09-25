@@ -1,0 +1,542 @@
+/* Additions to the GTstar landing — social proof, stats and platform trust
+ * signals in the hero.
+ *
+ * Deliberately a separate file from gtstar.css, which is a faithful copy of
+ * the upstream GTstar stylesheet. Keeping additions out of it means the port
+ * can be refreshed from that repo without hand-merging around our work.
+ *
+ * Everything here reuses the tokens the port already defines (--primary,
+ * --secondary, --ink, --paper, --line) and the hard offset-shadow language of
+ * .button-3d, so the new blocks read as part of the same design rather than
+ * bolted on. All selectors are nested under .gtstar-app for the same reason
+ * the ported globals are: the map app must not inherit any of it.
+ */
+
+/* ---------------------------------------------------------------- live pill
+ * Sits above the headline. The first question a creator has is whether
+ * anyone is actually here, so it is answered before the pitch.
+ */
+.gtstar-app .gts-live-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 28px auto 0;
+  padding: 7px 15px 7px 12px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  box-shadow: 0 4px 0 rgba(21, 21, 21, 0.28);
+}
+
+.gtstar-app .gts-live-dot {
+  position: relative;
+  display: block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--primary);
+}
+
+/* The ring, not the dot, animates — a pulsing dot that changes size nudges
+ * the text beside it on every cycle. */
+.gtstar-app .gts-live-dot::after {
+  position: absolute;
+  inset: -4px;
+  border: 2px solid var(--primary);
+  border-radius: 50%;
+  content: '';
+  animation: gts-pulse 1.8s ease-out infinite;
+}
+
+@keyframes gts-pulse {
+  0% { opacity: 0.9; transform: scale(0.6); }
+  70% { opacity: 0; transform: scale(1.35); }
+  100% { opacity: 0; transform: scale(1.35); }
+}
+
+/* ------------------------------------------------------------- avatar proof
+ * Faces of people who have actually posted, pulled from the live feed, plus
+ * the headline community figure.
+ */
+.gtstar-app .gts-proof {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin: 18px auto 0;
+}
+
+.gtstar-app .gts-avatars {
+  display: flex;
+  align-items: center;
+}
+
+.gtstar-app .gts-avatar {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  overflow: hidden;
+  /* Overlap, with a paper-coloured ring so they read as a stack rather than
+     a smear. Each one sits on top of the next, so the first is frontmost. */
+  margin-right: -10px;
+  border: 2px solid var(--paper);
+  border-radius: 50%;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.gtstar-app .gts-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.gtstar-app .gts-avatar-more {
+  margin-right: 0;
+  background: var(--ink);
+  font-size: 15px;
+}
+
+.gtstar-app .gts-proof-copy {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.gtstar-app .gts-proof-copy strong {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+/* ------------------------------------------------------------------- stats
+ * Gamers is a stated figure; gameplays and views are computed from the feed.
+ */
+.gtstar-app .gts-stats {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  width: min(100%, 520px);
+  margin: 20px auto 0;
+}
+
+.gtstar-app .gts-stat {
+  display: grid;
+  flex: 1 1 130px;
+  gap: 2px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.82);
+  box-shadow: 0 4px 0 rgba(21, 21, 21, 0.06);
+  text-align: center;
+}
+
+.gtstar-app .gts-stat strong {
+  color: var(--ink);
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+}
+
+.gtstar-app .gts-stat:first-child strong {
+  color: var(--primary);
+}
+
+.gtstar-app .gts-stat span {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* --------------------------------------------------------------- platforms
+ * "Can I use the site I already stream on?" — answered before the form, so
+ * nobody has to start filling it in to find out.
+ */
+.gtstar-app .gts-platforms {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 22px auto 4px;
+}
+
+.gtstar-app .gts-platforms-label {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.gtstar-app .gts-platform {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+  transition: transform 0.12s ease, border-color 0.12s ease;
+}
+
+.gtstar-app .gts-platform:hover {
+  border-color: var(--ink);
+  transform: translateY(-1px);
+}
+
+.gtstar-app .gts-platform svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* ------------------------------------------------------- hero emphasis bump
+ * The ported heading is a 600-weight display line. On a gaming board it has
+ * to carry more, so the key phrase gets the brand colour and the whole block
+ * tightens up. Kept as an override rather than an edit to gtstar.css.
+ */
+.gtstar-app .discovery-heading {
+  margin-top: 20px;
+  font-weight: 700;
+}
+
+.gtstar-app .discovery-heading em {
+  color: var(--primary);
+  font-style: normal;
+}
+
+/* -------------------------------------------------------------- small print
+ * Below 560px the stat row would wrap to three cramped lines, so it becomes
+ * a single row of thirds instead, and the platform chips shed their labels.
+ */
+@media (max-width: 560px) {
+  .gtstar-app .gts-stats {
+    gap: 6px;
+  }
+
+  .gtstar-app .gts-stat {
+    flex: 1 1 0;
+    padding: 10px 6px;
+  }
+
+  .gtstar-app .gts-stat strong {
+    font-size: 18px;
+  }
+
+  .gtstar-app .gts-platform span {
+    display: none;
+  }
+
+  .gtstar-app .gts-platform {
+    padding: 7px;
+  }
+
+  .gtstar-app .gts-live-pill {
+    margin-top: 20px;
+    font-size: 11px;
+  }
+}
+
+/* =========================================================== desktop tier
+ * The ported stylesheet is written mobile-last: desktop is the unqualified
+ * base and every breakpoint in it is a max-width override. So everything
+ * below is min-width only — it cannot reach a phone, which is why mobile is
+ * untouched by this section.
+ *
+ * The problem being fixed: .page-width caps the whole site at 980px. That is
+ * a comfortable reading measure for prose, but this is a leaderboard — on a
+ * 1440px or wider screen it left the board squeezed into the middle with the
+ * thumbnails small and half the viewport empty. Desktop gets more width, a
+ * bigger board, and a rail that stays with you.
+ */
+
+@media (min-width: 1024px) {
+  /* Wider measure. The header uses .page-width too, so the nav grows with
+     the page instead of floating in the middle of a wide screen. */
+  .gtstar-app .page-width {
+    width: min(1140px, calc(100% - 64px));
+  }
+
+  /* More room for the board, and a slightly wider rail so live/recent card
+     titles stop truncating so eagerly. */
+  .gtstar-app .discover-layout {
+    grid-template-columns: minmax(0, 1fr) 360px;
+    gap: 44px;
+    padding-bottom: 96px;
+  }
+
+  /* The rail follows the feed instead of scrolling away after three cards.
+     Only safe here: below 900px the ported CSS collapses this to one column,
+     where sticky would pin a block mid-scroll. 88px clears the sticky header. */
+  .gtstar-app .discover-sidebar > .side-list {
+    position: sticky;
+    top: 88px;
+  }
+
+  /* Hero carries the page on desktop, so it gets the extra room. */
+  .gtstar-app .discovery-heading {
+    width: min(100%, 780px);
+    margin-top: 30px;
+    font-size: clamp(46px, 3.8vw, 58px);
+    letter-spacing: -0.055em;
+  }
+
+  .gtstar-app .discovery-copy {
+    margin-top: 16px;
+    padding: 6px 16px;
+    font-size: 15px;
+  }
+
+  .gtstar-app .gts-live-pill {
+    margin-top: 40px;
+    padding: 8px 18px 8px 14px;
+    font-size: 13px;
+  }
+
+  /* Stat tiles were sized for a phone column; at this width they read as
+     three small boxes adrift under a big headline unless they grow with it. */
+  .gtstar-app .gts-stats {
+    width: min(100%, 660px);
+    gap: 14px;
+    margin-top: 28px;
+  }
+
+  .gtstar-app .gts-stat {
+    padding: 16px 18px;
+    border-radius: 18px;
+  }
+
+  .gtstar-app .gts-stat strong {
+    font-size: 30px;
+  }
+
+  .gtstar-app .gts-stat span {
+    font-size: 12px;
+  }
+
+  .gtstar-app .gts-avatar {
+    width: 38px;
+    height: 38px;
+    margin-right: -12px;
+    font-size: 15px;
+  }
+
+  .gtstar-app .gts-proof-copy {
+    font-size: 15px;
+  }
+
+  .gtstar-app .gts-platform {
+    padding: 8px 14px;
+    font-size: 13px;
+  }
+
+  .gtstar-app .gts-platform svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  /* Bigger board rows. A gameplay thumbnail is the thing a viewer actually
+     judges, and 118x83 is a postage stamp on a desktop monitor. */
+  .gtstar-app .gameplay-card {
+    grid-template-columns: 48px 168px minmax(0, 1fr) 116px;
+    min-height: 122px;
+    column-gap: 16px;
+    padding: 12px 16px;
+  }
+
+  .gtstar-app .gameplay-list > .gameplay-card:has(.gameplay-thumb-portrait) {
+    grid-template-columns: 48px 94px minmax(0, 1fr) 116px;
+  }
+
+  .gtstar-app .gameplay-thumb {
+    height: 98px;
+    border-radius: 13px;
+  }
+
+  .gtstar-app .gameplay-thumb-landscape {
+    width: 168px;
+  }
+
+  .gtstar-app .gameplay-thumb-portrait {
+    width: 94px;
+  }
+
+  .gtstar-app .gameplay-card-title strong {
+    font-size: 17px;
+  }
+
+  .gtstar-app .gameplay-copy p {
+    font-size: 14px;
+  }
+
+  .gtstar-app .gameplay-position {
+    font-size: 18px;
+  }
+
+  /* Pointer devices only — a hover lift on a touchscreen fires on tap and
+     leaves the card stuck in its hovered state. */
+  @media (hover: hover) {
+    .gtstar-app .gameplay-card:hover {
+      background: rgba(255, 255, 255, 0.92);
+      box-shadow: 0 6px 22px rgba(21, 21, 21, 0.07);
+      transform: translateY(-2px);
+    }
+  }
+}
+
+@media (min-width: 1440px) {
+  .gtstar-app .page-width {
+    width: min(1280px, calc(100% - 96px));
+  }
+
+  .gtstar-app .discover-layout {
+    grid-template-columns: minmax(0, 1fr) 380px;
+    gap: 52px;
+  }
+
+  .gtstar-app .discovery-heading {
+    width: min(100%, 860px);
+    font-size: clamp(52px, 3.9vw, 64px);
+  }
+
+  .gtstar-app .gameplay-card {
+    grid-template-columns: 52px 190px minmax(0, 1fr) 124px;
+    min-height: 132px;
+  }
+
+  .gtstar-app .gameplay-thumb {
+    height: 107px;
+  }
+
+  .gtstar-app .gameplay-thumb-landscape {
+    width: 190px;
+  }
+}
+
+/* ================================================== test notification tray
+ * Styling for the simulated-viewer grouped notification. Reuses the ordinary
+ * look — same surface, same radius, same muted timestamp — because the spec
+ * requires the test item to behave like a normal notification in every way
+ * except its labelling.
+ *
+ * The two labels are styled to be noticed, not tucked away: an amber Test
+ * chip on the row itself, and the simulated-activity line directly under the
+ * body while a session is live.
+ */
+.gtstar-app .gts-notif { position: relative; display: inline-flex; }
+
+.gtstar-app .gts-notif-trigger {
+  position: relative;
+  display: grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #fff;
+  cursor: pointer;
+}
+
+.gtstar-app .gts-notif-trigger svg { width: 18px; height: 18px; }
+
+.gtstar-app .gts-notif-badge {
+  position: absolute;
+  top: 1px;
+  right: 0;
+  min-width: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--primary);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 16px;
+}
+
+.gtstar-app .gts-notif-panel {
+  position: absolute;
+  top: 44px;
+  right: 0;
+  z-index: 40;
+  display: grid;
+  width: min(330px, calc(100vw - 32px));
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 18px 44px rgba(21, 21, 21, 0.16);
+}
+
+.gtstar-app .gts-notif-head {
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.gtstar-app .gts-notif-item {
+  display: grid;
+  gap: 4px;
+  padding: 12px 14px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: #fff;
+  cursor: pointer;
+  text-align: left;
+}
+
+.gtstar-app .gts-notif-item:last-child { border-bottom: 0; }
+.gtstar-app .gts-notif-item:hover { background: #faf8f7; }
+
+/* Unread marker in the brand colour, matching ordinary unread treatment. */
+.gtstar-app .gts-notif-item.is-unread { background: var(--primary-soft); }
+
+.gtstar-app .gts-notif-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.gtstar-app .gts-notif-body {
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.gtstar-app .gts-notif-test {
+  flex: 0 0 auto;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--secondary);
+  color: #151515;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.gtstar-app .gts-notif-sim {
+  color: var(--primary);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.gtstar-app .gts-notif-time { color: var(--muted); font-size: 11px; }

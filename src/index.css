@@ -6,6 +6,19 @@
   --app-height: 100%;
 }
 
+/* The GTstar landing needs to scroll, and the rule below deliberately stops
+ * that — it exists so the full-viewport map cannot be panned off-screen or
+ * rubber-banded on iOS. GtstarLayout adds this class to <html> while a
+ * landing route is mounted and removes it on the way back to /map. */
+html.gtstar-scroll,
+html.gtstar-scroll body,
+html.gtstar-scroll #root {
+  position: static;
+  overflow: visible;
+  height: auto;
+  min-height: 100%;
+}
+
 html,
 body,
 #root {
