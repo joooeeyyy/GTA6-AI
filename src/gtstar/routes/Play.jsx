@@ -62,7 +62,7 @@ export default function Play() {
     GameplayApiService.fetchComments(slug)
       .then((result) => {
         if (!active) return
-        const real = result?.comments ?? []
+        const real = result ?? []
         // Samples fill an empty thread so the layout can be judged with
         // content in it. They never replace real comments, and they only
         // appear in dev or for a viewer who opened ?samples=1 — see
@@ -108,7 +108,7 @@ export default function Play() {
         userProfileImageUrl: '',
       })
       const refreshed = await GameplayApiService.fetchComments(slug)
-      setComments(refreshed?.comments?.length ? refreshed.comments : [optimistic])
+      setComments(refreshed?.length ? refreshed : [optimistic])
       track('gtstar_comment_created', { id: slug })
     } catch {
       // Roll the optimistic row back and hand the text back to the reader.

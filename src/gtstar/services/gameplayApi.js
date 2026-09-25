@@ -85,6 +85,13 @@ export const GameplayApiService = {
   upvote: (id) => likeClip(id),
   removeUpvote: (id) => unlikeClip(id),
   trackView: (id) => viewClip(id),
-  fetchComments: (id) => fetchComments(id),
+  // clips.js fetchComments resolves to a plain array, not { comments }.
+  // Normalised here so a caller cannot get it wrong — reading .comments off
+  // an array yields undefined, which silently rendered every thread as empty.
+  fetchComments: async (id) => {
+    const result = await fetchComments(id)
+    if (Array.isArray(result)) return result
+    return Array.isArray(result?.comments) ? result.comments : []
+  },
   createComment: (id, payload) => addComment(id, payload),
 }

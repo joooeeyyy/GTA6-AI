@@ -61,7 +61,7 @@ function Card({ gameplay, position, onOpen, onComments, side }) {
     let active = true
     GameplayApiService.fetchComments(gameplay.id)
       .then((result) => {
-        const all = result?.comments ?? []
+        const all = result ?? []
         if (!active || !all.length) return
         // Newest last from the API, so take the tail.
         const newest = [...all].sort((a, b) => Number(a.createdAt) - Number(b.createdAt)).at(-1)
