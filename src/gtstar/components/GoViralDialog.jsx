@@ -61,11 +61,13 @@ export default function GoViralDialog({ open, onClose }) {
 
         <span className="gts-viral-badge">
           <span className="gts-live-dot" aria-hidden="true" />
-          {COMMUNITY_SIZE_LABEL} gamers watching
+          Trending now
         </span>
 
+        {/* One figure, from config.js, so this cannot drift away from the
+            hero badge the way a hardcoded "1,000+" did. */}
         <h2 id="goviral-title">
-          Post your gaming clip to <em>1,000+ viewers</em>
+          Post your gaming clip to <em>{COMMUNITY_SIZE_LABEL} viewers</em>
         </h2>
         <p className="sheet-copy">We help you go viral.</p>
 
