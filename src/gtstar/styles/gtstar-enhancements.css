@@ -540,3 +540,294 @@
 }
 
 .gtstar-app .gts-notif-time { color: var(--muted); font-size: 11px; }
+
+/* ===================================================== account + posting
+ * Styles for the sign-up control, the rewritten one-field post form, and
+ * the featured-channels rail. All reuse the port's tokens and its hard
+ * offset-shadow language so they read as part of the same design.
+ */
+
+/* ------------------------------------------------------------- account */
+.gtstar-app .gts-account { position: relative; display: inline-flex; }
+
+.gtstar-app .gts-avatar-button {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  color: #fff;
+  cursor: pointer;
+  font-size: 15px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.gtstar-app .gts-account-menu {
+  position: absolute;
+  top: 44px;
+  right: 0;
+  z-index: 40;
+  display: grid;
+  gap: 6px;
+  min-width: 200px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 18px 44px rgba(21, 21, 21, 0.16);
+}
+
+.gtstar-app .gts-account-who {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gtstar-app .gts-account-signout {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: #f6f3f2;
+  color: var(--ink);
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.gtstar-app .gts-account-signout:hover { background: #eee9e7; }
+.gtstar-app .gts-account-signout svg { width: 14px; height: 14px; }
+.gtstar-app .gts-account-sheet { max-width: 420px; }
+
+/* ------------------------------------------------------------- posting
+ * One row at rest: paste field + button. Everything else appears only once
+ * there is something to act on, so the hero does not open as a form.
+ */
+.gtstar-app .gts-post-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 150px;
+  gap: 8px;
+  max-width: 820px;
+  margin: 20px auto 0;
+  text-align: left;
+}
+
+.gtstar-app .gts-post-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 50px;
+  border: 0;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.gtstar-app .gts-post-button svg { width: 15px; height: 15px; }
+
+@keyframes gts-spin { to { transform: rotate(360deg); } }
+.gtstar-app .gts-spin { animation: gts-spin 0.9s linear infinite; }
+
+.gtstar-app .gts-post-extra {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 170px;
+  gap: 8px;
+  max-width: 820px;
+  margin: 8px auto 0;
+}
+
+.gtstar-app .gts-title-input {
+  min-width: 0;
+  height: 44px;
+  padding: 0 16px;
+  border: 1px solid #dedad8;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.76);
+  font-size: 14px;
+}
+
+.gtstar-app .gts-post-extra .category-field .select-dropdown-trigger {
+  height: 44px;
+  border: 1px solid #dedad8;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.76);
+  color: var(--primary);
+  font-size: 13px;
+}
+
+.gtstar-app .gts-file-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px auto 0;
+  padding: 6px 8px 6px 12px;
+  border-radius: 999px;
+  background: var(--primary-soft);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.gtstar-app .gts-file-chip svg { width: 14px; height: 14px; }
+
+.gtstar-app .gts-file-chip button {
+  display: grid;
+  width: 20px;
+  height: 20px;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(21, 21, 21, 0.1);
+  cursor: pointer;
+}
+
+/* See it before you post it. */
+.gtstar-app .gts-preview {
+  position: relative;
+  width: min(100%, 560px);
+  margin: 16px auto 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: #000;
+  box-shadow: 0 6px 0 rgba(21, 21, 21, 0.07);
+}
+
+.gtstar-app .gts-preview .gameplay-viewer-video {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  height: auto;
+  border: 0;
+}
+
+.gtstar-app .gts-preview-label {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 2;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.62);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.gtstar-app .gts-posted {
+  margin: 12px auto 0;
+  color: #0a7d2e;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.gtstar-app .gts-anon-note {
+  margin: 12px auto 0;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.gtstar-app .gts-anon-note button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--primary);
+  cursor: pointer;
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+}
+
+/* --------------------------------------------------- featured channels */
+.gtstar-app .gts-channels { gap: 6px; }
+
+.gtstar-app .gts-channel {
+  display: grid;
+  grid-template-columns: 74px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 7px;
+  border: 1px solid transparent;
+  border-radius: 14px;
+  color: inherit;
+  text-decoration: none;
+  transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
+}
+
+.gtstar-app .gts-channel:hover {
+  border-color: var(--line);
+  background: #fff;
+  transform: translateY(-1px);
+}
+
+.gtstar-app .gts-channel-thumb {
+  display: grid;
+  width: 74px;
+  aspect-ratio: 16 / 9;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 9px;
+  background: #171515;
+  color: #9147ff;
+}
+
+.gtstar-app .gts-channel-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.gtstar-app .gts-channel-thumb svg { width: 40%; height: 40%; }
+
+.gtstar-app .gts-channel-meta { display: grid; gap: 2px; min-width: 0; }
+
+.gtstar-app .gts-channel-meta strong {
+  overflow: hidden;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gtstar-app .gts-channel-meta small {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gtstar-app .gts-channel-meta small svg { flex: 0 0 auto; width: 11px; height: 11px; color: #9147ff; }
+
+.gtstar-app .gts-channel-watch {
+  flex: 0 0 auto;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: #9147ff;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+/* States plainly that this rail is not the leaderboard. */
+.gtstar-app .gts-channels-note {
+  margin: 8px 2px 0;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+@media (max-width: 560px) {
+  .gtstar-app .gts-post-form,
+  .gtstar-app .gts-post-extra {
+    grid-template-columns: 1fr;
+  }
+}

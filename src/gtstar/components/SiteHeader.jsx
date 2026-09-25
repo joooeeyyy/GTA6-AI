@@ -20,6 +20,7 @@ import { Link, NavLink, useLocation, useNavigate, useSearchParams } from 'react-
 import { DISCORD_INVITE } from '../../config/community.js'
 import { track } from '../../firebase.js'
 import NotificationsTray from './NotificationsTray.jsx'
+import AccountControl from './AccountControl.jsx'
 
 /** Sunday gets the all-time board, every other day the weekly one. From GTstar. */
 export function defaultSort() {
@@ -98,6 +99,10 @@ export default function SiteHeader() {
           <MapIcon aria-hidden="true" />
           GTA maps
         </Link>
+
+        {/* Sign up / account. Until this existed there was no way to make
+            an account from the landing page at all. */}
+        <AccountControl />
 
         {DISCORD_INVITE && (
           <a

@@ -14,6 +14,7 @@ import { GameplayService } from '../services/gameplayApi.js'
 import { gameCategories, gameplayCategories } from '../domain/gameplay.js'
 import { defaultSort, sortFromPath } from '../components/SiteHeader.jsx'
 import { HeroPill, HeroProofBody } from '../components/HeroProof.jsx'
+import FeaturedChannels from '../components/FeaturedChannels.jsx'
 
 export default function Home() {
   const location = useLocation()
@@ -126,13 +127,17 @@ export default function Home() {
                 }
                 onOpen={openGameplay}
                 onComments={(gameplay) => navigate(`/play/${encodeURIComponent(gameplay.id)}?comments=1`)}
-                mobileLive={<SideList title="Livestreams" items={data.live} sort="live" onOpen={openGameplay} />}
+                // The live rail is always empty here (clips are uploads, never
+                // streams), so the mobile slot it was built for shows the
+                // featured channels instead of nothing.
+                mobileLive={<FeaturedChannels limit={4} />}
               />
             ) : (
               <p className="empty-state">Loading gameplays…</p>
             )}
           </div>
           <div className="discover-sidebar">
+            <FeaturedChannels limit={6} />
             {data?.recent?.length ? (
               <SideList title="Recently posted" items={data.recent} sort="recent" onOpen={openGameplay} />
             ) : null}
