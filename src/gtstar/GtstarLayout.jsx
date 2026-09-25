@@ -10,15 +10,38 @@
 //     rubber-banded — correct for a full-viewport map, fatal for a landing
 //     page. The `gtstar-scroll` class on <html> releases it, and the effect
 //     removes it again on the way out so returning to /map still behaves.
-import { useEffect } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Outlet, ScrollRestoration } from 'react-router-dom'
 import SiteHeader from './components/SiteHeader.jsx'
 import SiteFooter from './components/SiteFooter.jsx'
+import IntroSplash from './components/IntroSplash.jsx'
+import GoViralDialog from './components/GoViralDialog.jsx'
 import './styles/gtstar.css'
 // After the port, so the hero overrides in here win the cascade.
 import './styles/gtstar-enhancements.css'
 
 export default function GtstarLayout() {
+  // Opener on every load, then the call to action. The landing renders
+  // underneath the whole time — the splash is an overlay, never a gate, so a
+  // slow montage can never delay the page itself.
+  const [introDone, setIntroDone] = useState(false)
+  const [viralOpen, setViralOpen] = useState(false)
+  const finishIntro = useCallback(() => {
+    setIntroDone(true)
+    setViralOpen(true)
+  }, [])
+
+  // The splash locks scrolling for its two seconds so a stray swipe does not
+  // move the page behind it.
+  useEffect(() => {
+    if (introDone) return undefined
+    const previous = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.body.style.overflow = previous
+    }
+  }, [introDone])
+
   useEffect(() => {
     document.documentElement.classList.add('gtstar-scroll')
     return () => document.documentElement.classList.remove('gtstar-scroll')
@@ -32,6 +55,8 @@ export default function GtstarLayout() {
       </div>
       <SiteFooter />
       <ScrollRestoration />
+      {!introDone && <IntroSplash onDone={finishIntro} />}
+      <GoViralDialog open={viralOpen} onClose={() => setViralOpen(false)} />
     </div>
   )
 }

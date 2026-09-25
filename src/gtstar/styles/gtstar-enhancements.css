@@ -831,3 +831,190 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* ============================================ opening splash + go-viral CTA
+ * A two-second montage over the landing, then the call to action.
+ *
+ * Not scoped under .gtstar-app: both render through a portal or above the
+ * app wrapper, and the splash covers the viewport, so it needs to sit on top
+ * of everything including the sticky header (z-index 10) and the select
+ * dropdown portal (40).
+ */
+
+.gts-intro {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  display: grid;
+  overflow: hidden;
+  background: #07070a;
+  place-items: center;
+  animation: gts-intro-in 220ms ease-out both;
+}
+
+.gts-intro.is-leaving {
+  animation: gts-intro-out 260ms ease-in forwards;
+}
+
+@keyframes gts-intro-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes gts-intro-out { to { opacity: 0; transform: scale(1.04); } }
+
+/* Three panels cutting out of phase. */
+.gts-intro-grid {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 2px;
+}
+
+.gts-intro-tile { position: relative; overflow: hidden; background: #111; }
+
+.gts-intro-tile img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.72;
+  /* Each cut is a fresh element (keyed on src), so this replays per frame. */
+  animation: gts-cut 180ms ease-out both;
+}
+
+@keyframes gts-cut {
+  from { opacity: 0; transform: scale(1.12); filter: saturate(1.6); }
+  to { opacity: 0.72; transform: scale(1); filter: saturate(1); }
+}
+
+/* Colour wash pulsing over the montage, so it reads as celebratory rather
+   than as a slideshow. */
+.gts-intro-flash {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle at 30% 30%, rgba(254, 44, 85, 0.55), transparent 55%),
+    radial-gradient(circle at 70% 65%, rgba(254, 165, 1, 0.45), transparent 55%);
+  mix-blend-mode: screen;
+  animation: gts-flash 700ms ease-in-out infinite alternate;
+}
+
+@keyframes gts-flash { from { opacity: 0.45; } to { opacity: 0.95; } }
+
+.gts-intro-center {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 26px 34px;
+  text-align: center;
+  animation: gts-pop 620ms cubic-bezier(0.18, 1.3, 0.4, 1) both;
+}
+
+@keyframes gts-pop {
+  0% { opacity: 0; transform: scale(0.6) translateY(14px); }
+  60% { opacity: 1; transform: scale(1.06); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+.gts-intro-logo {
+  width: 62px;
+  height: 62px;
+  object-fit: contain;
+  filter: drop-shadow(0 6px 18px rgba(0, 0, 0, 0.6));
+}
+
+.gts-intro-center strong {
+  color: #fff;
+  font-size: 40px;
+  font-weight: 800;
+  letter-spacing: -0.05em;
+  text-shadow: 0 4px 22px rgba(0, 0, 0, 0.65);
+}
+
+.gts-intro-center small {
+  color: rgba(255, 255, 255, 0.82);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.gts-confetti { position: absolute; inset: 0; pointer-events: none; }
+
+.gts-confetti span {
+  position: absolute;
+  top: -20px;
+  border-radius: 2px;
+  animation-name: gts-fall;
+  animation-timing-function: cubic-bezier(0.3, 0.7, 0.4, 1);
+  animation-fill-mode: both;
+}
+
+@keyframes gts-fall {
+  0% { opacity: 0; transform: translateY(-10vh) rotate(0deg); }
+  12% { opacity: 1; }
+  100% { opacity: 0.1; transform: translateY(105vh) rotate(540deg); }
+}
+
+.gts-intro-skip {
+  position: absolute;
+  bottom: 18px;
+  color: rgba(255, 255, 255, 0.5);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* ---------------------------------------------------------- go-viral CTA */
+.gts-viral-backdrop { backdrop-filter: blur(3px); }
+
+.gts-viral {
+  display: grid;
+  justify-items: center;
+  max-width: 420px;
+  text-align: center;
+  animation: gts-pop 380ms cubic-bezier(0.18, 1.3, 0.4, 1) both;
+}
+
+.gts-viral-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+  padding: 6px 14px 6px 11px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.gts-viral h2 {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: -0.035em;
+  line-height: 1.15;
+}
+
+.gts-viral h2 em { color: var(--primary); font-style: normal; }
+.gts-viral .sheet-copy { margin: 10px 0 20px; font-size: 15px; }
+
+.gts-viral-cta {
+  width: 100%;
+  min-height: 52px;
+  font-size: 15px;
+}
+
+.gts-viral-cta svg { width: 17px; height: 17px; }
+
+.gts-viral-note {
+  margin: 14px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* A cut montage and falling confetti are exactly what this setting is for.
+   IntroSplash also bails in JS; this is the belt to that braces. */
+@media (prefers-reduced-motion: reduce) {
+  .gts-intro { display: none; }
+  .gts-viral { animation: none; }
+}

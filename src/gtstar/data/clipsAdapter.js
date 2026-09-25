@@ -94,3 +94,39 @@ export function clipToGameplay(clip) {
 export function withPositions(gameplays) {
   return gameplays.map((gameplay, index) => ({ ...gameplay, position: index + 1 }))
 }
+
+/**
+ * A usable still for a clip.
+ *
+ * The clips API returns `thumbnailUrl: null` for essentially everything, so
+ * relying on it leaves the UI full of placeholder squares. YouTube exposes a
+ * still at a predictable path with no API key, which covers most of the feed;
+ * Twitch and the rest fall back to their own preview endpoints where those
+ * exist, and to null where they do not so the caller can render a placeholder.
+ */
+export function thumbnailFor(gameplay) {
+  if (gameplay?.thumbnailUrl) return gameplay.thumbnailUrl
+  const url = gameplay?.sourceUrl
+  if (!url) return null
+  try {
+    const parsed = new URL(url)
+    const host = parsed.hostname.replace(/^www\./, '').toLowerCase()
+    if (host === 'youtu.be') {
+      const id = parsed.pathname.slice(1)
+      return id ? `https://img.youtube.com/vi/${id}/hqdefault.jpg` : null
+    }
+    if (host.endsWith('youtube.com')) {
+      const id = parsed.searchParams.get('v') || parsed.pathname.split('/').filter(Boolean).pop()
+      return id ? `https://img.youtube.com/vi/${id}/hqdefault.jpg` : null
+    }
+    if (host.endsWith('twitch.tv')) {
+      const handle = parsed.pathname.split('/').filter(Boolean)[0]
+      return handle
+        ? `https://static-cdn.jtvnw.net/previews-ttv/live_user_${handle.toLowerCase()}-440x248.jpg`
+        : null
+    }
+  } catch {
+    /* Malformed URL — the caller renders a placeholder. */
+  }
+  return null
+}
