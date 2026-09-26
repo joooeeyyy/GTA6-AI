@@ -37,14 +37,20 @@ export const FEATURED_CHANNELS = [
 ]
 
 /**
- * Public preview frame — no credentials required.
- * Live channels return a current frame; offline ones return a placeholder.
- * The cache-buster keeps a stale frame from sticking for the whole session.
+ * Still credentials-free, but no longer pointed straight at Twitch.
+ *
+ * This used to use Twitch's preview endpoint directly, which is right for a
+ * channel that is streaming and wrong for one that is not: offline, Twitch
+ * serves one dark grey tile with a camera glyph, the same image for every
+ * channel. Eight of these nine are offline at any given moment, so the row
+ * read as a wall of broken thumbnails.
+ *
+ * api/channel-thumb.js picks the live frame when there is one and the
+ * channel's avatar when there is not, and caches the answer at the edge — so
+ * this is also fewer requests to Twitch than the cache-buster was making.
  */
 function previewUrl(login) {
-  return `https://static-cdn.jtvnw.net/previews-ttv/live_user_${login}-440x248.jpg?cb=${Math.floor(
-    Date.now() / 300_000,
-  )}`
+  return `/api/channel-thumb?login=${encodeURIComponent(login)}`
 }
 
 /** `flight23white` -> `Flight23white`. Twitch logins are lower-cased. */

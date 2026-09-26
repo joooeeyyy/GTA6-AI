@@ -35,9 +35,20 @@ function Card({ gameplay, position, onOpen, onComments, side }) {
   const { upvoted, count: upvoteCount, animating: upvoteAnimation, toggle: upvote } =
     useUpvote(gameplay.id, gameplay.upvoteCount)
   const [thumbnailFailed, setThumbnailFailed] = useState(false)
-  // Derived rather than stored: the clips API returns thumbnailUrl: null for
-  // every row, so reading the field directly left most cards as a bare icon.
-  const still = thumbnailFor(gameplay)
+  // Three tiers, because no single one covers the board.
+  //
+  // thumbnailFor handles what a URL can tell us on its own: a stored poster
+  // (our uploads carry one) or YouTube's predictable still path. It returns
+  // null for TikTok and for Twitch VODs, whose stills sit behind signed CDN
+  // URLs or only on their own watch page — and those cards were rendering as
+  // a black tile, which is what this fixes.
+  //
+  // api/clip-thumb.js finishes the job server-side, where an oEmbed call and
+  // a page read are possible. It 404s when there is genuinely nothing, which
+  // fires onError and leaves the play badge on its tile: the designed empty
+  // state rather than an accident.
+  const still =
+    thumbnailFor(gameplay) || `/api/clip-thumb?id=${encodeURIComponent(gameplay.id)}`
   // Latest comment, surfaced on the card itself. A count tells you a thread
   // exists; the actual line is what makes someone open it.
   const [latest, setLatest] = useState(null)
