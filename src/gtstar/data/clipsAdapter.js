@@ -152,9 +152,14 @@ const TWITCH_RESERVED_PATHS = new Set([
  *
  * The clips API returns `thumbnailUrl: null` for essentially everything, so
  * relying on it leaves the UI full of placeholder squares. YouTube exposes a
- * still at a predictable path with no API key, which covers most of the feed;
- * Twitch and the rest fall back to their own preview endpoints where those
- * exist, and to null where they do not so the caller can render a placeholder.
+ * still at a predictable path with no API key, so that one is free.
+ *
+ * Everything else returns null, and null here does not mean "no picture" — it
+ * means "not knowable from the URL". TikTok needs an oEmbed call and Twitch
+ * needs its page read or a live check, none of which can happen in a
+ * synchronous function in the browser. Callers that can afford a request
+ * should fall back to api/clip-thumb.js, which answers the same question with
+ * the network available; the ones that cannot render a placeholder.
  */
 export function thumbnailFor(gameplay) {
   if (gameplay?.thumbnailUrl) return gameplay.thumbnailUrl
@@ -172,21 +177,19 @@ export function thumbnailFor(gameplay) {
       return id ? `https://img.youtube.com/vi/${id}/hqdefault.jpg` : null
     }
     if (onDomain(host, 'twitch.tv')) {
-      const segments = parsed.pathname.split('/').filter(Boolean)
-      // Only a bare /<channel> names a channel, and only a channel has a
-      // preview we can build from the URL. /videos/<id> was being read as a
-      // channel called "videos", which produced a live_user_videos URL that
-      // resolves — to Twitch's generic grey offline placeholder, the same
-      // 4KB image it serves for any unknown name. So every Twitch VOD shared
-      // the one meaningless card. A VOD's real still exists only behind the
-      // Helix API or on the watch page itself, so those return null here and
-      // api/play-meta.js reads the page's own og:image instead.
-      // Only the main host: a lone segment on clips.twitch.tv is a clip slug.
-      const onChannelHost = host === 'twitch.tv' || host === 'm.twitch.tv'
-      const channel = onChannelHost && segments.length === 1 ? segments[0].toLowerCase() : null
-      return channel && !TWITCH_RESERVED_PATHS.has(channel)
-        ? `https://static-cdn.jtvnw.net/previews-ttv/live_user_${channel}-440x248.jpg`
-        : null
+      // Nothing derivable, for any Twitch URL.
+      //
+      // /videos/<id> was being read as a channel named "videos", producing a
+      // live_user_videos URL — which resolves, to Twitch's grey offline tile,
+      // the same 4KB image it serves for any unknown name.
+      //
+      // A bare /<channel> does have a derivable preview, but only while that
+      // channel is streaming; offline it is that same grey tile, and most
+      // channels are offline most of the time. Whether a channel is live can
+      // only be learnt from a request, so the whole decision belongs to the
+      // server: api/_stills.js checks it and falls back to the channel's
+      // avatar, and api/clip-thumb.js serves the answer to the cards.
+      return null
     }
     // No TikTok branch, and there cannot be one: TikTok stills live behind
     // signed tiktokcdn URLs with no derivable relationship to the video id,
