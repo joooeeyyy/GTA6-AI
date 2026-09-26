@@ -40,6 +40,37 @@ function escapeHtml(value) {
 // inlineVideoType() in clipsAdapter.js is the single answer, shared with the
 // player so the two can never disagree about what is playable.
 
+
+/**
+ * A TikTok clip's still, via TikTok's oEmbed endpoint.
+ *
+ * TikTok is the one supported platform whose thumbnail cannot be worked out
+ * from the URL — see the note in clipsAdapter's thumbnailFor. oEmbed needs no
+ * key, and it resolves the vm./vt./t short links too, which carry no video id
+ * at all, so a link straight from the phone's share sheet still gets a card.
+ *
+ * Timed out hard and swallowed on failure: a crawler is waiting on this
+ * response, and a slow third party must cost the card its picture, never the
+ * page. The result rides the same five-minute s-maxage as everything else
+ * here, so this is not one request per scrape.
+ *
+ * The URL it returns is signed and will eventually expire. That is fine for a
+ * card scraped now; it is the reason not to treat it as a durable thumbnail.
+ */
+async function tiktokStill(url) {
+  try {
+    const response = await fetch(`https://www.tiktok.com/oembed?url=${encodeURIComponent(url)}`, {
+      headers: { 'user-agent': 'gtstar-meta' },
+      signal: AbortSignal.timeout(2500),
+    })
+    if (!response.ok) return null
+    const data = await response.json()
+    return typeof data?.thumbnail_url === 'string' ? data.thumbnail_url : null
+  } catch {
+    /* Offline, rate-limited, slow, or a private clip. Fall back to the poster. */
+    return null
+  }
+}
 /** Absolute, because crawlers will not resolve a relative og:image. */
 function absolute(url, origin) {
   if (!url) return null
@@ -138,13 +169,18 @@ export default async function handler(req, res) {
       const creator = gameplay.creator?.displayName || 'a creator'
       // Null for anything we do not host, which is most of the board.
       const videoType = inlineVideoType(gameplay.sourceUrl)
+      // Derivable for YouTube and Twitch; for TikTok it costs one request,
+      // and only for TikTok clips. Everything else keeps the site poster.
+      const still =
+        thumbnailFor(gameplay) ||
+        (gameplay.platform === 'tiktok' ? await tiktokStill(gameplay.sourceUrl) : null)
       meta = {
         title: `${gameplay.title} — ${SITE}`,
         description:
           gameplay.description ||
           `${gameplay.views.toLocaleString('en-US')} views · ${gameplay.upvoteCount.toLocaleString('en-US')} upvotes · posted by ${creator}. Upvote it on ${SITE}.`,
         url: `${origin}/play/${encodeURIComponent(gameplay.id)}`,
-        image: absolute(thumbnailFor(gameplay) || FALLBACK_IMAGE, origin),
+        image: absolute(still || FALLBACK_IMAGE, origin),
         // Only our own uploads. A third-party watch page is not a media file,
         // so advertising it as og:video would produce a broken card rather
         // than a playing one.

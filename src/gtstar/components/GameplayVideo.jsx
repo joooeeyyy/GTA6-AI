@@ -5,7 +5,7 @@
 // storage, which GTstar never had. Those have no third-party player, so they
 // get a real <video> element instead of falling through to the "open in a new
 // tab" link the original used as its last resort.
-import { isDirectVideo, thumbnailFor } from '../data/clipsAdapter.js'
+import { isDirectVideo, thumbnailFor, tiktokVideoId } from '../data/clipsAdapter.js'
 
 /** Extracts the embeddable id from a watch URL, or null if there isn't one. */
 function videoId(url, platform) {
@@ -14,7 +14,7 @@ function videoId(url, platform) {
     if (platform === 'youtube') {
       return parsed.hostname === 'youtu.be' ? parsed.pathname.slice(1) : parsed.searchParams.get('v')
     }
-    if (platform === 'tiktok') return parsed.pathname.match(/\/video\/(\d+)/)?.[1] ?? null
+    if (platform === 'tiktok') return tiktokVideoId(url)
   } catch {
     return null
   }

@@ -21,7 +21,7 @@ import { Globe } from 'lucide-react'
 import SelectDropdown from './SelectDropdown.jsx'
 import GameplayVideo from './GameplayVideo.jsx'
 import { gameCategories } from '../domain/gameplay.js'
-import { platformOf } from '../data/clipsAdapter.js'
+import { isTiktokShortLink, platformOf } from '../data/clipsAdapter.js'
 import { shareClip, uploadAndShareClip, MAX_CLIP_BYTES } from '../../api/clips.js'
 import { invalidateGameplays } from '../services/gameplayApi.js'
 import { useAuth } from '../../contexts/AuthContext.jsx'
@@ -62,6 +62,8 @@ export default function GameplaySubmission({ onCreated }) {
 
   const trimmed = videoUrl.trim()
   const platform = trimmed ? platformOf(trimmed) : undefined
+  // A short TikTok link is postable but not embeddable — see the hint below.
+  const tiktokShortLink = isTiktokShortLink(trimmed)
   const valid = isUsableUrl(trimmed)
 
   // Preview the pasted link as a real player, so what you see before posting
@@ -250,6 +252,16 @@ export default function GameplaySubmission({ onCreated }) {
         <div className="gts-preview">
           <span className="gts-preview-label">Preview</span>
           <GameplayVideo gameplay={preview} />
+          {/* A vm./vt./t link carries no video id, so TikTok's player cannot
+              be pointed at it and the clip page falls back to a link tile.
+              The post itself works either way — say so, so this reads as a
+              tip and not a rejection. */}
+          {tiktokShortLink && (
+            <p className="gts-preview-hint">
+              This TikTok share link will post fine. For it to play on the page, paste the full
+              link from tiktok.com instead — the one with <code>/video/</code> in it.
+            </p>
+          )}
         </div>
       )}
 

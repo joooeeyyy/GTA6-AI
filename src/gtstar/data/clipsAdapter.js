@@ -18,20 +18,40 @@
 // to sensible defaults (see below) because clips are not categorised yet.
 
 /**
+ * Does `host` sit on `domain`?
+ *
+ * The obvious host.endsWith('tiktok.com') is wrong: it also matches
+ * notiktok.com, and the same held for every platform here. A subdomain match
+ * needs the dot, or an attacker-registered lookalike gets labelled — and
+ * badged — as the real thing.
+ */
+function onDomain(host, domain) {
+  return host === domain || host.endsWith('.' + domain)
+}
+
+/** Normalised host, or null when the URL will not parse at all. */
+function hostOf(url) {
+  try {
+    return new URL(url).hostname.replace(/^www\./, '').toLowerCase()
+  } catch {
+    /* Malformed or relative URL. */
+    return null
+  }
+}
+
+/**
  * Which player GTstar should embed. Derived from the host rather than stored,
  * since clips only ever carry a raw URL.
  * @returns {import('../domain/gameplay.js').SocialPlatform}
  */
 export function platformOf(url) {
-  try {
-    const host = new URL(url).hostname.replace(/^www\./, '').toLowerCase()
-    if (host === 'youtu.be' || host.endsWith('youtube.com')) return 'youtube'
-    if (host.endsWith('twitch.tv')) return 'twitch'
-    if (host.endsWith('tiktok.com')) return 'tiktok'
-    if (host.endsWith('kick.com')) return 'kick'
-    if (host.endsWith('facebook.com') || host.endsWith('fb.watch')) return 'facebook'
-  } catch {
-    /* Malformed or relative URL — fall through. */
+  const host = hostOf(url)
+  if (host) {
+    if (host === 'youtu.be' || onDomain(host, 'youtube.com')) return 'youtube'
+    if (onDomain(host, 'twitch.tv')) return 'twitch'
+    if (onDomain(host, 'tiktok.com')) return 'tiktok'
+    if (onDomain(host, 'kick.com')) return 'kick'
+    if (onDomain(host, 'facebook.com') || onDomain(host, 'fb.watch')) return 'facebook'
   }
   // Uploaded clips are served from our own storage, so there is no third-party
   // player. `youtube` is wrong for those; GameplayVideo falls back to a direct
@@ -115,16 +135,22 @@ export function thumbnailFor(gameplay) {
       const id = parsed.pathname.slice(1)
       return id ? `https://img.youtube.com/vi/${id}/hqdefault.jpg` : null
     }
-    if (host.endsWith('youtube.com')) {
+    if (onDomain(host, 'youtube.com')) {
       const id = parsed.searchParams.get('v') || parsed.pathname.split('/').filter(Boolean).pop()
       return id ? `https://img.youtube.com/vi/${id}/hqdefault.jpg` : null
     }
-    if (host.endsWith('twitch.tv')) {
+    if (onDomain(host, 'twitch.tv')) {
       const handle = parsed.pathname.split('/').filter(Boolean)[0]
       return handle
         ? `https://static-cdn.jtvnw.net/previews-ttv/live_user_${handle.toLowerCase()}-440x248.jpg`
         : null
     }
+    // No TikTok branch, and there cannot be one: TikTok stills live behind
+    // signed tiktokcdn URLs with no derivable relationship to the video id,
+    // unlike YouTube and Twitch above. The only keyless route is TikTok's
+    // oEmbed endpoint, which is a network call — fine server-side, where
+    // api/play-meta.js uses it for the share card, but not worth one request
+    // per card in the feed. TikTok cards show the play badge on its own.
   } catch {
     /* Malformed URL — the caller renders a placeholder. */
   }
@@ -156,4 +182,52 @@ export function inlineVideoType(url) {
   if (/\.mp4(\?|$)/i.test(url || '')) return 'video/mp4'
   if (/\.webm(\?|$)/i.test(url || '')) return 'video/webm'
   return null
+}
+
+/**
+ * The numeric id TikTok's embed player needs, or null.
+ *
+ * Four forms turn up in pasted links, and the port only handled the first:
+ *
+ *   /@user/video/<id>   what the TikTok website's "copy link" produces
+ *   /v/<id>.html        the older mobile form, still circulating
+ *   /embed/v2/<id>      an already-embeddable URL, pasted as-is
+ *   /player/v1/<id>     ditto
+ *
+ * Photo posts (/@user/photo/<id>) are deliberately excluded: they carry a
+ * TikTok id but there is no video behind them, so embedding one yields a
+ * dead player.
+ */
+export function tiktokVideoId(url) {
+  try {
+    const parsed = new URL(url)
+    if (!onDomain(hostOf(url) || '', 'tiktok.com')) return null
+    const match = parsed.pathname.match(/\/(?:video|v|embed\/v2|player\/v1)\/(\d{6,})/)
+    return match ? match[1] : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * True for TikTok's share links, which carry no id at all.
+ *
+ * This is the form the phone app's share sheet produces, so it is the one
+ * most people actually paste — and the slug is opaque, resolvable only by
+ * asking TikTok. Callers that can make a network request (api/play-meta.js)
+ * resolve it through oEmbed; callers that cannot treat it as an un-embeddable
+ * link rather than guessing.
+ */
+export function isTiktokShortLink(url) {
+  try {
+    const parsed = new URL(url)
+    const host = parsed.hostname.replace(/^www\./, '').toLowerCase()
+    if (host === 'vm.tiktok.com' || host === 'vt.tiktok.com') {
+      return /^\/[\w-]+\/?$/.test(parsed.pathname)
+    }
+    if (onDomain(host, 'tiktok.com')) return /^\/t\/[\w-]+\/?$/.test(parsed.pathname)
+    return false
+  } catch {
+    return false
+  }
 }

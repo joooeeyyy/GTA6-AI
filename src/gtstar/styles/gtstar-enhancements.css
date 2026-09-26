@@ -2482,3 +2482,24 @@
     transform: translate(-50%, -50%);
   }
 }
+
+/* The TikTok short-link tip under the paste preview. Deliberately not styled
+   as an error: the clip posts either way, so red would be a lie. */
+.gtstar-app .gts-preview-hint {
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.gtstar-app .gts-preview-hint code {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-size: 12px;
+}
