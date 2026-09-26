@@ -6,6 +6,10 @@
       "destination": "https://backendmatrend-production.up.railway.app/api/v1/:path*"
     },
     {
+      "source": "/play/:id",
+      "destination": "/api/play-meta?id=:id"
+    },
+    {
       "source": "/((?!api/).*)",
       "destination": "/index.html"
     }
