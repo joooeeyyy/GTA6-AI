@@ -2050,3 +2050,160 @@
 
 /* Inside the board card the note spans the full width above the list. */
 .gtstar-app .gts-board-panel .gts-ranks-note { margin: 0 0 10px; }
+
+/* ======================================== toolbar: profile + notifications
+ * The header carries four controls on a phone — notifications, GTA maps,
+ * Discord and the account — in a 56px pill. Text labels do not all fit, so
+ * below 560px the account control and the two CTAs shed theirs and become
+ * icons. The notification bell was already an icon.
+ */
+.gtstar-app .gts-signup-cta { display: inline-flex; align-items: center; gap: 7px; }
+.gtstar-app .gts-signup-icon { width: 15px; height: 15px; }
+
+@media (max-width: 560px) {
+  .gtstar-app .header-nav { gap: 8px; }
+
+  /* Icon-only account control, sized to match the signed-in avatar so the
+     toolbar does not reflow when someone signs in. */
+  .gtstar-app .gts-signup-label { display: none; }
+  .gtstar-app .gts-signup-cta {
+    width: 34px;
+    height: 34px;
+    justify-content: center;
+    padding: 0 !important;
+    border-radius: 50% !important;
+    box-shadow: 0 3px 0 #151515;
+  }
+  .gtstar-app .gts-signup-icon { width: 17px; height: 17px; }
+
+  /* Same for the two CTAs: the glyphs carry the meaning at this width. */
+  .gtstar-app .header-nav .header-cta:not(.gts-signup-cta) {
+    width: 34px;
+    height: 34px;
+    justify-content: center;
+    padding: 0 !important;
+    border-radius: 50% !important;
+    font-size: 0;
+  }
+  .gtstar-app .header-nav .header-cta:not(.gts-signup-cta) svg { width: 16px; height: 16px; }
+
+  /* The panel becomes a sheet anchored to the viewport rather than to a
+     34px button, which at this width would push it off-screen. */
+  .gtstar-app .gts-notif-panel {
+    position: fixed;
+    top: 76px;
+    right: 12px;
+    left: 12px;
+    width: auto;
+    max-height: calc(100vh - 96px);
+  }
+}
+
+/* ------------------------------------------------------------ panel chrome */
+.gtstar-app .gts-notif-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.gtstar-app .gts-notif-head > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.gtstar-app .gts-notif-head svg { width: 14px; height: 14px; color: var(--primary); }
+
+.gtstar-app .gts-notif-close {
+  display: grid;
+  width: 24px;
+  height: 24px;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.gtstar-app .gts-notif-close:hover { background: rgba(21, 21, 21, 0.06); color: var(--ink); }
+.gtstar-app .gts-notif-close svg { width: 14px; height: 14px; color: inherit; }
+
+.gtstar-app .gts-notif-scroll { max-height: 60vh; overflow-y: auto; overscroll-behavior: contain; }
+
+.gtstar-app .gts-notif-signed-out {
+  margin: 0;
+  padding: 14px;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
+}
+
+.gtstar-app .gts-notif-signed-out a { color: var(--primary); font-weight: 700; }
+
+/* ----------------------------------------------------------- announcements */
+.gtstar-app .gts-announce {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr);
+  gap: 11px;
+  width: 100%;
+  padding: 13px 14px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: #fff;
+  cursor: pointer;
+  text-align: left;
+}
+
+.gtstar-app .gts-announce:hover { background: #faf8f7; }
+.gtstar-app .gts-announce.is-unread { background: var(--primary-soft); }
+.gtstar-app .gts-announce.is-unread:hover { background: #ffe6eb; }
+
+.gtstar-app .gts-announce-icon {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  border-radius: 11px;
+  color: #fff;
+}
+
+/* The reward one wears the brand; the community one wears Discord's, so the
+   two are distinguishable before either is read. */
+.gtstar-app .gts-announce-reward .gts-announce-icon {
+  background: linear-gradient(145deg, var(--primary), var(--primary-shadow));
+}
+
+.gtstar-app .gts-announce-community .gts-announce-icon { background: #5865f2; }
+.gtstar-app .gts-announce-icon svg { width: 17px; height: 17px; }
+
+/* TikTok and Facebook overlapping, so "our socials" is shown not just said. */
+.gtstar-app .gts-notif-social { display: inline-flex; align-items: center; }
+.gtstar-app .gts-notif-social svg:last-child { margin-left: -5px; }
+
+.gtstar-app .gts-announce-body { display: grid; gap: 3px; min-width: 0; }
+
+.gtstar-app .gts-announce-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.gtstar-app .gts-announce-top strong { color: var(--ink); font-size: 13px; font-weight: 700; }
+
+/* Says who is talking. A platform message must not read as another person. */
+.gtstar-app .gts-announce-top em {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(21, 21, 21, 0.08);
+  color: var(--muted);
+  font-size: 9.5px;
+  font-style: normal;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.gtstar-app .gts-announce-text { color: var(--muted); font-size: 12.5px; line-height: 1.45; }
+.gtstar-app .gts-announce-cta { color: var(--primary); font-size: 12px; font-weight: 700; }

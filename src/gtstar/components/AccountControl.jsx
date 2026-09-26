@@ -14,7 +14,7 @@
 // something to lose and is therefore worth asking.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { LogOut, X } from 'lucide-react'
+import { LogOut, User, X } from 'lucide-react'
 import { useAuth } from '../../contexts/AuthContext.jsx'
 import { track } from '../../firebase.js'
 
@@ -152,7 +152,8 @@ export default function AccountControl() {
     <>
       <button
         type="button"
-        className="header-cta button-3d button-3d-outline"
+        className="header-cta button-3d button-3d-outline gts-signup-cta"
+        aria-label="Sign up or sign in"
         onClick={() => {
           setReason('header')
           setMode('register')
@@ -160,7 +161,8 @@ export default function AccountControl() {
           track('gtstar_account_sheet_opened', { reason: 'header' })
         }}
       >
-        Sign up
+        <User aria-hidden="true" className="gts-signup-icon" />
+        <span className="gts-signup-label">Sign up</span>
       </button>
 
       {open &&
