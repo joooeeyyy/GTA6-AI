@@ -130,3 +130,30 @@ export function thumbnailFor(gameplay) {
   }
   return null
 }
+
+/**
+ * A clip we host ourselves, rather than a link to somebody's watch page.
+ *
+ * Lives here, beside the rest of the URL sniffing, because three places need
+ * the same answer: the player picks <video> over an iframe, the card knows
+ * there is no third-party still to fetch, and the link-preview function
+ * decides whether a crawler can play the file (api/play-meta.js).
+ */
+export function isDirectVideo(url) {
+  return /\.(mp4|webm|ogg|mov|m4v)(\?|$)/i.test(url || '')
+}
+
+/**
+ * The MIME type to advertise for inline playback, or null when the file is
+ * one social platforms will not decode in-feed.
+ *
+ * Deliberately narrower than isDirectVideo. A .mov or .ogg plays perfectly
+ * well in our own <video> tag, but handing Facebook one produces an empty
+ * player rather than a picture — worse than the thumbnail card it replaced.
+ * So only the two formats that reliably play get og:video tags.
+ */
+export function inlineVideoType(url) {
+  if (/\.mp4(\?|$)/i.test(url || '')) return 'video/mp4'
+  if (/\.webm(\?|$)/i.test(url || '')) return 'video/webm'
+  return null
+}

@@ -14,7 +14,7 @@
 // HTML from people is fragile — the bot list is never complete, and it is
 // indistinguishable from cloaking. Everyone gets the same document; real
 // visitors simply never look at the head, because the bundle takes over.
-import { thumbnailFor, clipToGameplay } from '../src/gtstar/data/clipsAdapter.js'
+import { thumbnailFor, clipToGameplay, inlineVideoType } from '../src/gtstar/data/clipsAdapter.js'
 
 const BACKEND =
   process.env.GTA6_BACKEND_URL || 'https://backendmatrend-production.up.railway.app'
@@ -31,6 +31,14 @@ function escapeHtml(value) {
     .replaceAll('"', '&quot;')
     .replaceAll("'", '&#39;')
 }
+
+// Inline playback hinges on one question: can the crawler fetch and play the
+// file itself? Facebook will play a media file it can download; it will not
+// embed an iframe player from an unwhitelisted domain, which is why a YouTube
+// or Twitch clip cannot be made to play in-feed from here however the tags
+// are written. Those keep the large-image card, which works reliably.
+// inlineVideoType() in clipsAdapter.js is the single answer, shared with the
+// player so the two can never disagree about what is playable.
 
 /** Absolute, because crawlers will not resolve a relative og:image. */
 function absolute(url, origin) {
@@ -55,9 +63,24 @@ function injectMeta(html, meta) {
     `<meta property="og:description" content="${escapeHtml(meta.description)}" />`,
     `<meta property="og:url" content="${escapeHtml(meta.url)}" />`,
     meta.image ? `<meta property="og:image" content="${escapeHtml(meta.image)}" />` : '',
-    // summary_large_image is what gets a full-width thumbnail rather than a
-    // postage stamp beside the text.
-    `<meta name="twitter:card" content="${meta.image ? 'summary_large_image' : 'summary'}" />`,
+    // Inline playback, for clips we host ourselves. secure_url is the one
+    // Facebook actually reads; plain og:video is kept for older scrapers.
+    meta.video ? `<meta property="og:video" content="${escapeHtml(meta.video)}" />` : '',
+    meta.video ? `<meta property="og:video:secure_url" content="${escapeHtml(meta.video)}" />` : '',
+    meta.video ? `<meta property="og:video:type" content="${escapeHtml(meta.videoType)}" />` : '',
+    meta.video ? `<meta property="og:video:width" content="1280" />` : '',
+    meta.video ? `<meta property="og:video:height" content="720" />` : '',
+    // A player card asks the platform to play the file rather than show a
+    // still; summary_large_image is what gets a full-width thumbnail rather
+    // than a postage stamp beside the text. Without a video it has to stay an
+    // image card, or the card renders empty.
+    `<meta name="twitter:card" content="${
+      meta.video ? 'player' : meta.image ? 'summary_large_image' : 'summary'
+    }" />`,
+    meta.video ? `<meta name="twitter:player:stream" content="${escapeHtml(meta.video)}" />` : '',
+    meta.video ? `<meta name="twitter:player:stream:content_type" content="${escapeHtml(meta.videoType)}" />` : '',
+    meta.video ? `<meta name="twitter:player:width" content="1280" />` : '',
+    meta.video ? `<meta name="twitter:player:height" content="720" />` : '',
     `<meta name="twitter:title" content="${escapeHtml(meta.title)}" />`,
     `<meta name="twitter:description" content="${escapeHtml(meta.description)}" />`,
     meta.image ? `<meta name="twitter:image" content="${escapeHtml(meta.image)}" />` : '',
@@ -101,6 +124,8 @@ export default async function handler(req, res) {
     description: 'Post your gaming clip, get upvoted, climb the board.',
     url: `${origin}/play/${encodeURIComponent(id || '')}`,
     image: absolute(FALLBACK_IMAGE, origin),
+    video: null,
+    videoType: null,
   }
 
   try {
@@ -111,6 +136,8 @@ export default async function handler(req, res) {
       // preview can never disagree with the page it links to.
       const gameplay = clipToGameplay(clip.video ?? clip)
       const creator = gameplay.creator?.displayName || 'a creator'
+      // Null for anything we do not host, which is most of the board.
+      const videoType = inlineVideoType(gameplay.sourceUrl)
       meta = {
         title: `${gameplay.title} — ${SITE}`,
         description:
@@ -118,6 +145,11 @@ export default async function handler(req, res) {
           `${gameplay.views.toLocaleString('en-US')} views · ${gameplay.upvoteCount.toLocaleString('en-US')} upvotes · posted by ${creator}. Upvote it on ${SITE}.`,
         url: `${origin}/play/${encodeURIComponent(gameplay.id)}`,
         image: absolute(thumbnailFor(gameplay) || FALLBACK_IMAGE, origin),
+        // Only our own uploads. A third-party watch page is not a media file,
+        // so advertising it as og:video would produce a broken card rather
+        // than a playing one.
+        video: videoType ? gameplay.sourceUrl : null,
+        videoType,
       }
     }
   } catch {

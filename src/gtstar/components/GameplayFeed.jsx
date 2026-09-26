@@ -24,6 +24,7 @@ import { formatCompactNumber, formatNumber, relativeTime } from '../utils/format
 import { track } from '../../firebase.js'
 import { SPONSOR_NOTE } from '../config.js'
 import { useUpvote } from '../hooks/useUpvote.js'
+import { thumbnailFor } from '../data/clipsAdapter.js'
 import ShareButton from './ShareButton.jsx'
 
 // Positions that earn a "TOP n" divider in the list. From the original.
@@ -34,6 +35,9 @@ function Card({ gameplay, position, onOpen, onComments, side }) {
   const { upvoted, count: upvoteCount, animating: upvoteAnimation, toggle: upvote } =
     useUpvote(gameplay.id, gameplay.upvoteCount)
   const [thumbnailFailed, setThumbnailFailed] = useState(false)
+  // Derived rather than stored: the clips API returns thumbnailUrl: null for
+  // every row, so reading the field directly left most cards as a bare icon.
+  const still = thumbnailFor(gameplay)
   // Latest comment, surfaced on the card itself. A count tells you a thread
   // exists; the actual line is what makes someone open it.
   const [latest, setLatest] = useState(null)
@@ -106,12 +110,18 @@ function Card({ gameplay, position, onOpen, onComments, side }) {
         className={`gameplay-thumb ${gameplay.platform === 'tiktok' ? 'gameplay-thumb-portrait' : 'gameplay-thumb-landscape'}`}
         to={`/play/${encodeURIComponent(gameplay.id)}`}
         onClick={(event) => event.stopPropagation()}
+        aria-label={`Play ${gameplay.title}`}
       >
-        {gameplay.thumbnailUrl && !thumbnailFailed ? (
-          <img src={gameplay.thumbnailUrl} alt="" onError={() => setThumbnailFailed(true)} />
-        ) : (
-          <Play aria-label="Play gameplay" />
+        {still && !thumbnailFailed && (
+          <img src={still} alt="" loading="lazy" onError={() => setThumbnailFailed(true)} />
         )}
+        {/* Over the still, not instead of it. A frame on its own reads as a
+            picture; the badge is what says there is something to watch. It
+            also stays put when the derived still 404s, which is the one case
+            the old fallback covered and the only affordance left. */}
+        <span className="gts-thumb-play" aria-hidden="true">
+          <Play />
+        </span>
       </Link>
 
       {latest && (

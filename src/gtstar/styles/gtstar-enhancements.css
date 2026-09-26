@@ -2371,3 +2371,114 @@
 .gts-alert.is-repeat { animation-duration: 320ms; }
 .gts-alert.is-repeat .gts-alert-bell { animation: gts-bell-buzz 900ms ease-in-out 1; }
 .gts-alert.is-repeat .gts-alert-copy strong { font-size: 12.5px; }
+
+/* ─── Play affordance on thumbnails ──────────────────────────────────────────
+ *
+ * The port drew a Play icon only when a thumbnail was *missing* — so a card
+ * with a picture had nothing to say the picture was a video, and a card
+ * without one was an icon on a grey box. Both readings were wrong: the first
+ * looks like a screenshot, the second like a broken image.
+ *
+ * The badge now sits over the still instead of in its place, which also means
+ * it survives a 404 on a derived YouTube/Twitch frame.
+ *
+ * pointer-events:none matters — the whole thumb is a <Link>, and a badge that
+ * swallowed the click would make the middle of every thumbnail dead. */
+.gtstar-app .gts-thumb-play {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid rgba(255, 255, 255, 0.38);
+  border-radius: 50%;
+  /* A dark disc, so the triangle holds up on a bright frame as well as a
+     dark one. Thumbnails are other people's footage; we cannot assume. */
+  background: rgba(14, 11, 11, 0.56);
+  backdrop-filter: blur(2px);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+  color: #fff;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  transition: transform 160ms ease, background 160ms ease;
+}
+
+.gtstar-app .gts-thumb-play svg {
+  width: 15px;
+  height: 15px;
+  /* Lucide ships Play as a stroked outline; filled reads better this small.
+     CSS beats the fill="none" presentation attribute on the element. */
+  fill: currentColor;
+  stroke: none;
+  /* An equilateral triangle centred by its bounding box looks left-heavy. */
+  margin-left: 1.5px;
+}
+
+.gtstar-app .gameplay-card:hover .gts-thumb-play,
+.gtstar-app .gameplay-card:focus-within .gts-thumb-play {
+  background: rgba(var(--primary-rgb), 0.92);
+  border-color: rgba(255, 255, 255, 0.6);
+  transform: translate(-50%, -50%) scale(1.08);
+}
+
+/* Portrait thumbs are 66px wide; a 34px disc is over half of that. */
+.gtstar-app .gameplay-thumb-portrait .gts-thumb-play {
+  width: 28px;
+  height: 28px;
+}
+.gtstar-app .gameplay-thumb-portrait .gts-thumb-play svg {
+  width: 13px;
+  height: 13px;
+}
+
+/* The sidebar rail runs 26px square. A disc there is illegible, so the badge
+   becomes a full-cover scrim with a small triangle — enough to say "video"
+   without pretending to be a button. */
+.gtstar-app .side-list .gts-thumb-play {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  border-radius: inherit;
+  background: rgba(14, 11, 11, 0.4);
+  backdrop-filter: none;
+  box-shadow: none;
+}
+.gtstar-app .side-list .gts-thumb-play svg {
+  width: 11px;
+  height: 11px;
+  margin-left: 1px;
+}
+.gtstar-app .side-list .gameplay-card:hover .gts-thumb-play {
+  background: rgba(var(--primary-rgb), 0.78);
+  transform: translate(-50%, -50%);
+}
+
+@media (max-width: 560px) {
+  /* Cards drop to 72x64 landscape and 48x60 portrait here. */
+  .gtstar-app .gameplay-thumb .gts-thumb-play {
+    width: 27px;
+    height: 27px;
+  }
+  .gtstar-app .gameplay-thumb .gts-thumb-play svg {
+    width: 12px;
+    height: 12px;
+  }
+  .gtstar-app .gameplay-thumb-portrait .gts-thumb-play {
+    width: 24px;
+    height: 24px;
+  }
+  .gtstar-app .side-list .gts-thumb-play {
+    width: 100%;
+    height: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gtstar-app .gts-thumb-play { transition: none; }
+  .gtstar-app .gameplay-card:hover .gts-thumb-play,
+  .gtstar-app .gameplay-card:focus-within .gts-thumb-play {
+    transform: translate(-50%, -50%);
+  }
+}

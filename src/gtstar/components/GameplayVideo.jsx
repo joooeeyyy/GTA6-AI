@@ -5,6 +5,7 @@
 // storage, which GTstar never had. Those have no third-party player, so they
 // get a real <video> element instead of falling through to the "open in a new
 // tab" link the original used as its last resort.
+import { isDirectVideo, thumbnailFor } from '../data/clipsAdapter.js'
 
 /** Extracts the embeddable id from a watch URL, or null if there isn't one. */
 function videoId(url, platform) {
@@ -18,11 +19,6 @@ function videoId(url, platform) {
     return null
   }
   return null
-}
-
-/** True for a URL we can hand straight to <video>. */
-function isDirectVideo(url) {
-  return /\.(mp4|webm|ogg|mov|m4v)(\?|$)/i.test(url)
 }
 
 export default function GameplayVideo({ gameplay }) {
@@ -105,13 +101,17 @@ export default function GameplayVideo({ gameplay }) {
       <video
         className="gameplay-viewer-video"
         src={gameplay.sourceUrl}
-        poster={gameplay.thumbnailUrl || undefined}
+        poster={thumbnailFor(gameplay) || undefined}
         controls
         playsInline
         preload="metadata"
       />
     )
   }
+
+  // Derived, not stored: the clips API returns thumbnailUrl: null for
+  // everything, so without this a YouTube link is a blank box with a glyph.
+  const still = thumbnailFor(gameplay)
 
   return (
     <a
@@ -120,7 +120,7 @@ export default function GameplayVideo({ gameplay }) {
       target="_blank"
       rel="noreferrer"
     >
-      {gameplay.thumbnailUrl ? <img src={gameplay.thumbnailUrl} alt="" /> : <span>▶</span>}
+      {still ? <img src={still} alt="" /> : <span>&#9654;</span>}
       <span className="gameplay-viewer-play">▶</span>
     </a>
   )
