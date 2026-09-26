@@ -24,7 +24,10 @@ import { track } from '../../firebase.js'
 export function shareUrlFor(gameplayId) {
   const origin =
     typeof window === 'undefined' ? 'https://www.mygtastar.com' : window.location.origin
-  return `${origin}/play/${encodeURIComponent(gameplayId)}`
+  // ?s=1 marks the arrival as coming from a share, so the clip page can show
+  // the upvote prompt to a newcomer without showing it to someone who just
+  // clicked through from the board. See ShareArrivalPrompt.
+  return `${origin}/play/${encodeURIComponent(gameplayId)}?s=1`
 }
 
 /** Last-resort copy for browsers without the async clipboard API. */

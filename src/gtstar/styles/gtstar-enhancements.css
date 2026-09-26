@@ -1425,3 +1425,78 @@
 .gtstar-app .gts-share.is-copied { color: #0a7d2e; }
 .gtstar-app .gts-share-page.is-copied { border-color: #0a7d2e; }
 .gtstar-app .gts-share-card.is-copied { background: rgba(10, 125, 46, 0.1); }
+
+/* ------------------------------------------------- share-arrival prompt
+ * Shown once to someone who opened a shared clip link. They arrived to watch
+ * one clip for a friend and have no idea what the board is, so this is the
+ * only place on the site where explaining the mechanic is worth a dialog.
+ */
+.gts-arrival-backdrop { backdrop-filter: blur(3px); }
+
+.gtstar-app .gts-arrival,
+.gts-arrival {
+  display: grid;
+  justify-items: center;
+  max-width: 420px;
+  text-align: center;
+  animation: gts-pop 380ms cubic-bezier(0.18, 1.3, 0.4, 1) both;
+}
+
+.gts-arrival-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 14px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: var(--secondary, #fea501);
+  color: #151515;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.gts-arrival-badge svg { width: 13px; height: 13px; }
+
+.gts-arrival h2 {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0;
+  font-size: 25px;
+  font-weight: 700;
+  letter-spacing: -0.035em;
+  line-height: 1.15;
+}
+
+.gts-arrival h2 em { color: var(--primary, #fe2c55); font-style: normal; }
+.gts-arrival h2 svg { width: 22px; height: 22px; color: #0a7d2e; }
+.gts-arrival .sheet-copy { margin: 10px 0 20px; font-size: 14.5px; line-height: 1.55; }
+
+.gts-arrival-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 52px;
+  font-size: 15px;
+}
+
+.gts-arrival-cta svg { width: 17px; height: 17px; }
+
+/* The secondary ask. Kept quiet: the upvote is the one action this dialog
+   exists for, and a second loud CTA would split the decision. */
+.gts-arrival-note {
+  margin: 16px 0 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--line, #e8e5e3);
+  color: var(--muted, #858585);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gts-arrival { animation: none; }
+}

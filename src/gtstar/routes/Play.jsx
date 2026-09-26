@@ -22,6 +22,7 @@ import { useAuth } from '../../contexts/AuthContext.jsx'
 import { sampleComments } from '../data/sampleComments.js'
 import { useUpvote } from '../hooks/useUpvote.js'
 import ShareButton from '../components/ShareButton.jsx'
+import ShareArrivalPrompt, { isShareArrival } from '../components/ShareArrivalPrompt.jsx'
 import { track } from '../../firebase.js'
 
 /** Stable colour per commenter, so an avatar does not change between renders. */
@@ -50,6 +51,10 @@ export default function Play() {
   // was shared to collect. Same hook the feed card uses.
   const { upvoted, count: upvoteCount, animating, toggle: toggleUpvote } =
     useUpvote(slug, gameplay?.upvoteCount ?? 0)
+
+  // Decided once on mount. Re-evaluating would flip to false the moment the
+  // router touches the query, hiding the prompt mid-appearance.
+  const [fromShare] = useState(() => isShareArrival(searchParams))
 
   useEffect(() => {
     let active = true
@@ -253,6 +258,17 @@ export default function Play() {
         </button>
         <ShareButton gameplay={gameplay} variant="page" />
       </div>
+
+      {/* Only for someone who arrived from a shared link, never for a reader
+          clicking through from the board. */}
+      {fromShare && (
+        <ShareArrivalPrompt
+          gameplay={gameplay}
+          upvoted={upvoted}
+          count={upvoteCount}
+          onUpvote={toggleUpvote}
+        />
+      )}
     </main>
   )
 }
