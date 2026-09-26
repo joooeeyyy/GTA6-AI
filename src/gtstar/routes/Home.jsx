@@ -15,7 +15,6 @@ import { gameCategories, gameplayCategories } from '../domain/gameplay.js'
 import { defaultSort, sortFromPath } from '../components/SiteHeader.jsx'
 import { HeroPill, HeroProofBody } from '../components/HeroProof.jsx'
 import FeaturedChannels from '../components/FeaturedChannels.jsx'
-import RankingsTable from '../components/RankingsTable.jsx'
 
 export default function Home() {
   const location = useLocation()
@@ -140,24 +139,6 @@ export default function Home() {
             )}
           </div>
           <div className="discover-sidebar">
-            {/* Pinned to all-time, not the page's sort.
-                *
-                * "This week" only counts clips from the last seven days, and
-                * most of the board is older than that — so following the sort
-                * here left the rail showing two rows while six clips existed.
-                * The rail is meant to be the whole standing, so it lists every
-                * clip and says "All time" to match.
-                *
-                * The board card below still follows the tabs, so This week /
-                * All time keep working where a reader expects them to. */}
-            <RankingsTable
-              sort="all-time"
-              limit={Infinity}
-              showSponsorCut
-              // The board card below carries "View full board", so a second
-              // link to the same place in the same viewport is noise.
-              showLink={false}
-            />
             <FeaturedChannels limit={6} />
             {data?.recent?.length ? (
               <SideList title="Recently posted" items={data.recent} sort="recent" onOpen={openGameplay} />

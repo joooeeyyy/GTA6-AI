@@ -22,9 +22,17 @@ import { track } from '../../firebase.js'
 import NotificationsTray from './NotificationsTray.jsx'
 import AccountControl from './AccountControl.jsx'
 
-/** Sunday gets the all-time board, every other day the weekly one. From GTstar. */
+/**
+ * The board "/" opens on.
+ *
+ * GTstar's original rule was "all-time on Sundays, weekly otherwise", which
+ * suits a site with enough traffic that a seven-day window is always full.
+ * Here it meant the landing showed two clips out of six, because anything
+ * older than a week drops out — so the default is the complete board and
+ * This week is an explicit choice.
+ */
 export function defaultSort() {
-  return new Date().getDay() === 0 ? 'all-time' : 'this-week'
+  return 'all-time'
 }
 
 /** Which board the current URL is showing. */
