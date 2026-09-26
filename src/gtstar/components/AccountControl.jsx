@@ -191,7 +191,9 @@ export default function AccountControl() {
               <p className="sheet-copy">
                 {reason === 'posted'
                   ? 'Your clip is live. Create an account to keep it on your profile, follow its rank, and get told when people upvote it.'
-                  : 'Keep your clips on one profile, follow how they rank, and get told when people upvote them.'}
+                  : reason === 'upvote'
+                    ? 'Upvotes decide the weekly board, so they need an account behind them — one vote per person. Takes a few seconds.'
+                    : 'Keep your clips on one profile, follow how they rank, and get told when people upvote them.'}
               </p>
 
               <form className="video-step-form" onSubmit={submit}>

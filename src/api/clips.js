@@ -194,21 +194,42 @@ export async function deleteClip(videoId, token) {
 }
 
 /** Like / unlike / count-a-view on a clip. Fire-and-forget; resolves to bool. */
+/** Upvote. Requires a signed-in account; throws sign_in_required otherwise. */
 export async function likeClip(id) {
-  return bump(API.gta6.videoLike(id))
+  return bump(API.gta6.videoLike(id), { authenticated: true })
 }
+/** Withdraw an upvote. Same account that cast it, so also authenticated. */
 export async function unlikeClip(id) {
-  return bump(API.gta6.videoUnlike(id))
+  return bump(API.gta6.videoUnlike(id), { authenticated: true })
 }
 export async function viewClip(id) {
   return bump(API.gta6.videoView(id))
 }
 
-async function bump(url) {
+async function bump(url, { authenticated = false } = {}) {
   try {
-    const res = await fetch(url, { method: 'POST' })
-    return res.ok
+    const headers = {}
+    if (authenticated) {
+      // Imported lazily so the clips API still works where Firebase is absent.
+      const { auth } = await import('../firebase.js')
+      const current = auth?.currentUser
+      if (!current) {
+        const error = new Error('Sign in to upvote.')
+        error.code = 'sign_in_required'
+        throw error
+      }
+      headers.Authorization = `Bearer ${await current.getIdToken()}`
+    }
+    const res = await fetch(url, { method: 'POST', headers })
+    if (res.status === 401) {
+      const error = new Error('Sign in to upvote.')
+      error.code = 'sign_in_required'
+      throw error
+    }
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    return true
   } catch (err) {
+    if (err?.code === 'sign_in_required') throw err
     console.warn('[gta6] clip counter bump failed:', err.message)
     return false
   }
@@ -228,11 +249,32 @@ export async function fetchComments(id, limit = 50) {
 }
 
 /** Post a comment on a clip. `text` is required. Returns the created comment or null. */
+/**
+ * Post a comment.
+ *
+ * The backend now takes the author from a verified Firebase ID token rather than from the body
+ * (see Gta6Identity on the server), so a signed-in reader must send one or their comment is
+ * recorded as anonymous. userId/username in the body are ignored by the server and kept here
+ * only so older callers do not break.
+ *
+ * Signing in is not required: an unauthenticated comment is accepted and attributed to
+ * "anonymous". What is no longer possible is claiming a name you have not proved.
+ */
 export async function addComment(id, { text, userId, username, userProfileImageUrl }) {
   try {
+    const headers = { 'Content-Type': 'application/json' }
+    try {
+      // Imported lazily so the clips API keeps working in contexts with no Firebase app.
+      const { auth } = await import('../firebase.js')
+      const current = auth?.currentUser
+      if (current) headers.Authorization = `Bearer ${await current.getIdToken()}`
+    } catch {
+      /* No session, or Firebase unavailable — post anonymously. */
+    }
+
     const res = await fetch(API.gta6.videoComments(id), {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify({ text, userId, username, userProfileImageUrl }),
     })
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
