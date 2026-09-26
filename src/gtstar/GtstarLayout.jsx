@@ -11,11 +11,12 @@
 //     page. The `gtstar-scroll` class on <html> releases it, and the effect
 //     removes it again on the way out so returning to /map still behaves.
 import { useCallback, useEffect, useState } from 'react'
-import { Outlet, ScrollRestoration } from 'react-router-dom'
+import { Outlet, ScrollRestoration, useSearchParams } from 'react-router-dom'
 import SiteHeader from './components/SiteHeader.jsx'
 import SiteFooter from './components/SiteFooter.jsx'
 import IntroSplash from './components/IntroSplash.jsx'
 import GoViralDialog from './components/GoViralDialog.jsx'
+import { isShareArrival } from './components/ShareArrivalPrompt.jsx'
 import './styles/gtstar.css'
 // After the port, so the hero overrides in here win the cascade.
 import './styles/gtstar-enhancements.css'
@@ -26,10 +27,19 @@ export default function GtstarLayout() {
   // slow montage can never delay the page itself.
   const [introDone, setIntroDone] = useState(false)
   const [viralOpen, setViralOpen] = useState(false)
+  const [searchParams] = useSearchParams()
+
+  // Someone who opened a shared link came to watch one specific clip. They
+  // already get the upvote prompt on that page, and stacking "post your own
+  // clip to 10K+ viewers" in front of it means two dialogs before they see
+  // what they were sent — which is how a share turns into a closed tab.
+  // Evaluated once on mount, before the router can rewrite the query.
+  const [fromShare] = useState(() => isShareArrival(searchParams))
+
   const finishIntro = useCallback(() => {
     setIntroDone(true)
-    setViralOpen(true)
-  }, [])
+    if (!fromShare) setViralOpen(true)
+  }, [fromShare])
 
   // The splash locks scrolling for its two seconds so a stray swipe does not
   // move the page behind it.
