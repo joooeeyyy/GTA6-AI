@@ -99,7 +99,15 @@ export default function GameplaySubmission({ onCreated }) {
   async function post(event) {
     event.preventDefault()
     if (!videoFile && !valid) {
-      setStatus('Paste a link to your clip, or upload a video file.')
+      // Nothing entered: open the file picker rather than explaining what to
+      // do. If the field has something in it that is not a usable URL, say so
+      // instead — opening a picker there would ignore what they typed.
+      if (!trimmed) {
+        track('gtstar_post_opened_picker')
+        fileInput.current?.click()
+        return
+      }
+      setStatus('That does not look like a link. Paste a video URL, or upload a file.')
       return
     }
     setBusy(true)
@@ -178,10 +186,18 @@ export default function GameplaySubmission({ onCreated }) {
           </label>
         </div>
 
-        <button className="button-3d gts-post-button" type="submit" disabled={busy || (!valid && !videoFile)}>
+        {/* Not disabled when empty. A disabled button swallows the click,
+            which is why pressing it did nothing — it now opens the picker. */}
+        <button className="button-3d gts-post-button" type="submit" disabled={busy}>
           {busy ? (
             <>
               <Loader2 className="gts-spin" aria-hidden="true" /> Posting…
+            </>
+          ) : !trimmed && !videoFile ? (
+            // Says what the press will actually do, so the picker is not a
+            // surprise and the empty state is not a dead end.
+            <>
+              <Video aria-hidden="true" /> Choose a clip
             </>
           ) : (
             <>
