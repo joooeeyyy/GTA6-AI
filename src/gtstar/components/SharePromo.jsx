@@ -39,8 +39,8 @@ export default function SharePromo({ gameplay, upvoted, count, onUpvote, emphasi
           )}
         </h2>
         <p>
-          Upvotes are what order the board. Clips near the top get shown to the whole GTstar
-          audience on the feed and the rankings — so one tap changes who sees this.
+          The board is ranked purely by upvotes, and the top 10 get sponsored across the GTstar
+          media platforms — so one tap genuinely changes where this lands.
         </p>
 
         <div className="gts-promo-actions">
