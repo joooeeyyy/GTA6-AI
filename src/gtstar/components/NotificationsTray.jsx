@@ -102,6 +102,16 @@ export default function NotificationsTray() {
     )
   }, [userId])
 
+  // The alert toast asks the tray to open when tapped.
+  useEffect(() => {
+    const onRequest = () => {
+      setOpen(true)
+      track('gtstar_notifications_opened', { via: 'alert' })
+    }
+    window.addEventListener('gtstar:open-notifications', onRequest)
+    return () => window.removeEventListener('gtstar:open-notifications', onRequest)
+  }, [])
+
   useEffect(() => {
     if (!open) return undefined
     const onClickAway = (event) => {
