@@ -46,7 +46,7 @@ export default function SharePromo({ gameplay, upvoted, count, onUpvote, emphasi
         <div className="gts-promo-actions">
           <button
             type="button"
-            className={`upvote-button gts-promo-upvote ${upvoted ? 'upvoted' : ''}`}
+            className={`gts-promo-upvote ${upvoted ? 'is-upvoted' : ''}`}
             aria-pressed={upvoted}
             onClick={() => void onUpvote()}
           >

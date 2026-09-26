@@ -1695,3 +1695,199 @@
   .gtstar-app .gts-play .gts-promo,
   .gtstar-app .gts-play .gts-ranks { grid-column: 2; }
 }
+
+/* ============================================ upvote controls, unified
+ * There were three treatments of one action. Two of them — the clip page and
+ * the promo panel — were silently broken: the port's .upvote-button sets
+ * display, padding, border and border-radius with !important for its 45px
+ * square card button, so both pills were being squashed into squares. They
+ * no longer carry that class, and everything they need is here.
+ *
+ * The card keeps the port's square, because it has to sit in a row of count
+ * buttons. What all three now share is the *state*: an upvoted control is
+ * unmistakable, because this is the one interaction the whole board runs on.
+ */
+
+/* ------------------------------------------------- the card's square button */
+/* The port's upvoted state only tinted the border and icon, leaving the count
+   grey — too quiet to answer "did that register". */
+.gtstar-app .upvote-button.upvoted {
+  background: var(--primary) !important;
+  border-color: var(--primary) !important;
+  color: #fff !important;
+}
+
+.gtstar-app .upvote-button.upvoted span { color: #fff; font-weight: 700; }
+.gtstar-app .upvote-button { transition: transform 0.12s ease, background-color 0.15s ease; }
+.gtstar-app .upvote-button:active { transform: scale(0.94); }
+
+/* A short pop on the whole control, not just the glyph, so the feedback is
+   visible even on a card scrolling past. */
+@keyframes gts-upvote-pop {
+  0% { transform: scale(1); }
+  38% { transform: scale(1.16); }
+  100% { transform: scale(1); }
+}
+
+.gtstar-app .upvote-button.upvote-animated { animation: gts-upvote-pop 420ms ease-out; }
+
+/* ------------------------------------------------------ the pill, both sizes */
+.gtstar-app .gts-play-upvote,
+.gtstar-app .gts-promo-upvote {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 46px;
+  padding: 0 22px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--ink);
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  transition: transform 0.12s ease, box-shadow 0.12s ease, background-color 0.15s ease,
+    border-color 0.15s ease, color 0.15s ease;
+}
+
+.gtstar-app .gts-play-upvote svg,
+.gtstar-app .gts-promo-upvote svg {
+  width: 16px;
+  height: 16px;
+  transition: transform 0.15s ease;
+}
+
+/* The promo's is the primary action on that panel, so it leads filled. */
+.gtstar-app .gts-promo-upvote {
+  border-color: transparent;
+  background: var(--primary);
+  color: #fff;
+  box-shadow: 0 4px 0 var(--primary-shadow);
+}
+
+.gtstar-app .gts-play-upvote:hover {
+  border-color: var(--ink);
+  transform: translateY(-1px);
+}
+
+.gtstar-app .gts-promo-upvote:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 5px 0 var(--primary-shadow);
+}
+
+.gtstar-app .gts-play-upvote:active,
+.gtstar-app .gts-promo-upvote:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 var(--primary-shadow);
+}
+
+/* Upvoted: the clip-page pill fills, the promo's empties. Both end up
+   reading "done" rather than "press me", which is the point — a control that
+   looks identical before and after is why people tap twice. */
+.gtstar-app .gts-play-upvote.is-upvoted {
+  border-color: transparent;
+  background: var(--primary);
+  color: #fff;
+}
+
+.gtstar-app .gts-promo-upvote.is-upvoted {
+  border-color: var(--primary);
+  background: #fff;
+  color: var(--primary);
+  box-shadow: none;
+}
+
+.gtstar-app .gts-play-upvote.is-upvoted svg,
+.gtstar-app .gts-promo-upvote.is-upvoted svg {
+  transform: translateY(-1px) scale(1.06);
+}
+
+.gtstar-app .gts-play-upvote.is-popping { animation: gts-upvote-pop 420ms ease-out; }
+
+@media (prefers-reduced-motion: reduce) {
+  .gtstar-app .upvote-button.upvote-animated,
+  .gtstar-app .gts-play-upvote.is-popping { animation: none; }
+}
+
+/* ==================================================== comment section, tidied
+ * The port carries two .gameplay-comment rules — the second resets the first
+ * to display:flex — and .gts-comment then asked for grid. Declaring the grid
+ * with a matching specificity settles it rather than leaving the cascade to
+ * decide.
+ */
+.gtstar-app .gameplay-comment.gts-comment {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr);
+  align-items: start;
+  gap: 11px;
+  padding: 11px 13px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #fff;
+  transition: border-color 0.15s ease;
+}
+
+.gtstar-app .gameplay-comment.gts-comment:hover { border-color: #d8d3d0; }
+
+.gtstar-app .gts-comment .gameplay-comment-avatar {
+  width: 34px;
+  height: 34px;
+  font-size: 14px;
+  box-shadow: 0 2px 6px rgba(21, 21, 21, 0.14);
+}
+
+/* Author and time on one line, the comment below it. Previously the time sat
+   under the text, so a thread read as three stacked greys per row. */
+.gtstar-app .gts-comment .gameplay-comment-content { display: grid; gap: 3px; }
+
+.gtstar-app .gts-comment .gameplay-comment-content strong {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.gtstar-app .gts-comment .gameplay-comment-content p {
+  margin: 0;
+  color: var(--ink);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.gtstar-app .gts-comment .gameplay-comment-content time {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.gtstar-app .gts-comment.is-pending { opacity: 0.6; }
+
+/* The form: the port sized it for a narrow side panel (32px input, 12px
+   text), which on a full-width page reads as a disabled field. */
+.gtstar-app .gts-play .gameplay-comment-form {
+  min-height: 50px;
+  padding: 4px 6px 4px 16px;
+  border-radius: 999px;
+  box-shadow: 0 2px 0 rgba(21, 21, 21, 0.04);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.gtstar-app .gts-play .gameplay-comment-form:focus-within {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(var(--primary-rgb), 0.12);
+}
+
+.gtstar-app .gts-play .gameplay-comment-form input { height: 42px; font-size: 14px; }
+
+.gtstar-app .gts-play .gameplay-comment-form button {
+  min-height: 40px;
+  padding: 0 18px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.gtstar-app .gts-play .gameplay-comment-form button svg { width: 14px; height: 14px; }
+
+.gtstar-app .gts-play .gameplay-comment-list { gap: 8px; margin-top: 14px; }

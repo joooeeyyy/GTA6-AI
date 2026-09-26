@@ -262,7 +262,7 @@ export default function Play() {
       <div className="gts-play-actions">
         <button
           type="button"
-          className={`upvote-button gts-play-upvote ${upvoted ? 'upvoted' : ''} ${animating ? 'upvote-animated' : ''}`}
+          className={`gts-play-upvote ${upvoted ? 'is-upvoted' : ''} ${animating ? 'is-popping' : ''}`}
           aria-pressed={upvoted}
           aria-label={`${formatCompactNumber(upvoteCount)} upvotes`}
           title={upvoted ? 'Remove upvote' : 'Upvote this clip'}
