@@ -16,7 +16,7 @@
 //    an empty titled box.
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Gamepad2, MessageCircle, Play, Search, Triangle } from 'lucide-react'
+import { CalendarDays, Gamepad2, MessageCircle, Play, Search, Triangle, Trophy } from 'lucide-react'
 import SelectDropdown from './SelectDropdown.jsx'
 import { GameplayService, GameplayApiService } from '../services/gameplayApi.js'
 import { gameCategories, gameplayCategories, categoryLabel } from '../domain/gameplay.js'
@@ -349,7 +349,20 @@ export function GameplayFeed({
         </div>
       </div>
 
-      <div className="gameplay-list">
+      <div className="gts-ranks gts-board-panel">
+        <header className="gts-ranks-head">
+          <h2>
+            {sort === 'this-week' ? <CalendarDays aria-hidden="true" /> : <Trophy aria-hidden="true" />}
+            {sort === 'this-week' ? 'This week' : 'All time'} · ranked by upvotes
+          </h2>
+          {visibleItems.length > 0 && (
+            <span className="gts-board-count">
+              {visibleItems.length} clip{visibleItems.length === 1 ? '' : 's'}
+            </span>
+          )}
+        </header>
+
+        <div className="gameplay-list">
         {visibleItems.map((gameplay, index) => {
           const rank = gameplay.position ?? index + 1
           // The original drops the live rail and activity panel in after the
@@ -390,7 +403,8 @@ export function GameplayFeed({
             </Fragment>
           )
         })}
-        {visibleItems.length === 0 && <p className="empty-state">No matching gameplays yet.</p>}
+          {visibleItems.length === 0 && <p className="empty-state">No matching gameplays yet.</p>}
+        </div>
       </div>
 
       {nextCursor && (

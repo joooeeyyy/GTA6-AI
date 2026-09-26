@@ -1949,3 +1949,43 @@
    whole column to itself. */
 .gtstar-app .discover-sidebar .gts-ranks { margin-bottom: 22px; }
 .gtstar-app .discover-sidebar .gts-rank-row { padding: 7px 9px; }
+
+/* --------------------------- the board list, in the rankings panel wrapper
+ * The feed now sits in the same bordered card as the rankings rail, so the
+ * two read as one component family rather than two unrelated treatments of
+ * the same idea. The gameplay cards inside keep their own design.
+ *
+ * .gts-ranks supplies the border, radius and surface; this adjusts the
+ * padding, because full-width cards need less inset than the compact rows
+ * the rail panel was built for, and the list brings its own rounding.
+ */
+.gtstar-app .gts-board-panel {
+  padding: 14px 14px 10px;
+}
+
+.gtstar-app .gts-board-panel .gameplay-list {
+  /* The port gives the list a 22px radius and clips it. Inside the panel the
+     outer card already provides that, so a second rounded edge just reads as
+     a box in a box. */
+  border-radius: 14px;
+}
+
+/* The count, where the rail panel puts its "Full board" link. A link would
+   be circular here — this page is the full board. */
+.gtstar-app .gts-board-count {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* The first card sits directly under the header, so it does not need the
+   port's top rounding fighting the panel's. */
+.gtstar-app .gts-board-panel .gameplay-card.featured-1 {
+  border-radius: 12px 12px 0 0;
+}
+
+@media (max-width: 560px) {
+  .gtstar-app .gts-board-panel { padding: 11px 10px 8px; }
+  .gtstar-app .gts-board-panel .gameplay-list { border-radius: 10px; }
+}
