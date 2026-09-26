@@ -166,8 +166,24 @@ export default function DiscordPanel({ placement = 'landing', compact = false })
         <p className="gts-discord-approx">Message counts are approximate.</p>
       )}
 
-      {/* No channels to show: say what joining gets you instead of leaving a
-          gap where the list would be. */}
+      {/* With no bot token the full list is unavailable, but the invite itself
+          names the channel it opens into — one real channel beats a panel that
+          mentions none. Shown without a count, because there is no way to
+          count it either. */}
+      {channels.length === 0 && guild.inviteChannel?.name && (
+        <ul className="gts-discord-channels">
+          <li>
+            <span className="gts-discord-channel">
+              <Hash aria-hidden="true" />
+              {guild.inviteChannel.name}
+            </span>
+            <span className="gts-discord-count is-quiet">you land here</span>
+          </li>
+        </ul>
+      )}
+
+      {/* No channels to show at all: say what joining gets you instead of
+          leaving a gap where the list would be. */}
       {channels.length === 0 && (
         <ul className="gts-discord-reasons">
           <li>Get your clip watched before it hits the board</li>
