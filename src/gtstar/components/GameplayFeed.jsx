@@ -16,7 +16,7 @@
 //    an empty titled box.
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { CalendarDays, Gamepad2, MessageCircle, Play, Search, Triangle, Trophy } from 'lucide-react'
+import { Gamepad2, MessageCircle, Play, Search, Triangle } from 'lucide-react'
 import SelectDropdown from './SelectDropdown.jsx'
 import { GameplayService, GameplayApiService } from '../services/gameplayApi.js'
 import { gameCategories, gameplayCategories, categoryLabel } from '../domain/gameplay.js'
@@ -96,11 +96,8 @@ function Card({ gameplay, position, onOpen, onComments, side }) {
       }}
     >
       {!side && (
-        <div
-          className={`gameplay-position ${featured ? `gameplay-position-${position}` : ''}`}
-          title={position ? `Ranked #${position} by upvotes` : undefined}
-        >
-          {position ? <span className="gts-pos-badge">{position}</span> : ''}
+        <div className={`gameplay-position ${featured ? `gameplay-position-${position}` : ''}`}>
+          {position ? `#${position}` : ''}
         </div>
       )}
 
@@ -307,19 +304,6 @@ export function GameplayFeed({
 
   return (
     <section className="gameplay-feed">
-      <header className="gts-board-head">
-        <h2>
-          {sort === 'this-week' ? <CalendarDays aria-hidden="true" /> : <Trophy aria-hidden="true" />}
-          {sort === 'this-week' ? 'This week' : 'All time'}
-          <span>ranked by upvotes</span>
-        </h2>
-        {visibleItems.length > 0 && (
-          <p>
-            {visibleItems.length} clip{visibleItems.length === 1 ? '' : 's'} competing
-          </p>
-        )}
-      </header>
-
       <div className="feed-filters">
         <label className="search-field">
           <Search aria-hidden="true" />
