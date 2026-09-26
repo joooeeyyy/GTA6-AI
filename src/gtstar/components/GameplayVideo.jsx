@@ -5,7 +5,30 @@
 // storage, which GTstar never had. Those have no third-party player, so they
 // get a real <video> element instead of falling through to the "open in a new
 // tab" link the original used as its last resort.
-import { isDirectVideo, thumbnailFor, tiktokVideoId } from '../data/clipsAdapter.js'
+import { useEffect, useState } from 'react'
+import {
+  isDirectVideo,
+  isTiktokShortLink,
+  thumbnailFor,
+  tiktokVideoId,
+  twitchEmbed,
+} from '../data/clipsAdapter.js'
+
+/**
+ * A picture for a clip: derived if the URL allows it, otherwise resolved
+ * server-side.
+ *
+ * thumbnailFor can only read what is in the URL, so it returns null for
+ * TikTok and for Twitch VODs — and a null here is what rendered as a black
+ * rectangle. api/clip-thumb.js does the part that needs a network call, and
+ * 404s when there is genuinely nothing, leaving the caller's own empty state.
+ */
+function posterFor(gameplay) {
+  return (
+    thumbnailFor(gameplay) ||
+    (gameplay.id ? `/api/clip-thumb?id=${encodeURIComponent(gameplay.id)}` : null)
+  )
+}
 
 /** Extracts the embeddable id from a watch URL, or null if there isn't one. */
 function videoId(url, platform) {
@@ -23,6 +46,31 @@ function videoId(url, platform) {
 
 export default function GameplayVideo({ gameplay }) {
   const id = videoId(gameplay.sourceUrl, gameplay.platform)
+  const [resolvedId, setResolvedId] = useState(null)
+  const [stillFailed, setStillFailed] = useState(false)
+
+  // A TikTok share link has no id in it, so the only way to play it is to ask
+  // TikTok what it points at. Done here rather than in the component tree
+  // above because it is one request for one clip, on the page that needs it —
+  // and skipped entirely when the URL already carries an id.
+  const needsResolving =
+    gameplay.platform === 'tiktok' && !id && isTiktokShortLink(gameplay.sourceUrl)
+
+  useEffect(() => {
+    if (!needsResolving || !gameplay.id) return undefined
+    let active = true
+    fetch(`/api/clip-embed?id=${encodeURIComponent(gameplay.id)}`)
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data) => {
+        if (active && data?.embedId) setResolvedId(data.embedId)
+      })
+      .catch(() => {
+        /* Stays on the tile below, which still shows a picture. */
+      })
+    return () => {
+      active = false
+    }
+  }, [needsResolving, gameplay.id])
 
   if (gameplay.isLive) {
     try {
@@ -83,13 +131,36 @@ export default function GameplayVideo({ gameplay }) {
     )
   }
 
-  if (gameplay.platform === 'tiktok' && id) {
+  // `id` is null for a TikTok share link, which carries no video id — so
+  // resolvedId, fetched from api/clip-embed.js, is what makes those playable.
+  const tiktokId = id || resolvedId
+  if (gameplay.platform === 'tiktok' && tiktokId) {
     return (
       <iframe
         className="gameplay-viewer-video"
-        src={`https://www.tiktok.com/player/v1/${encodeURIComponent(id)}?autoplay=0&muted=0`}
+        src={`https://www.tiktok.com/player/v1/${encodeURIComponent(tiktokId)}?autoplay=0&muted=0`}
         title={gameplay.title}
         allow="fullscreen; autoplay; encrypted-media; picture-in-picture"
+        allowFullScreen
+      />
+    )
+  }
+
+  // A VOD or a clip, as opposed to a live channel (handled above). Neither had
+  // an embeddable form before, so a shared Twitch VOD landed on the static
+  // tile — which, with no derivable still, was the black box being reported.
+  const twitch = gameplay.platform === 'twitch' ? twitchEmbed(gameplay.sourceUrl) : null
+  if (twitch && twitch.kind !== 'channel') {
+    const parent = typeof window === 'undefined' ? 'localhost' : window.location.hostname
+    const parameter = twitch.kind === 'video' ? 'video' : 'clip'
+    return (
+      <iframe
+        className="gameplay-viewer-video"
+        src={`https://player.twitch.tv/?${parameter}=${encodeURIComponent(
+          twitch.id,
+        )}&parent=${encodeURIComponent(parent)}&autoplay=false`}
+        title={gameplay.title}
+        allow="autoplay; fullscreen"
         allowFullScreen
       />
     )
@@ -101,7 +172,10 @@ export default function GameplayVideo({ gameplay }) {
       <video
         className="gameplay-viewer-video"
         src={gameplay.sourceUrl}
-        poster={thumbnailFor(gameplay) || undefined}
+        // Without a poster the element is a black rectangle until the first
+        // frame decodes. Uploads carry one now; clip-thumb covers the older
+        // ones, whose posters were generated after the fact.
+        poster={posterFor(gameplay) || undefined}
         controls
         playsInline
         preload="metadata"
@@ -109,9 +183,12 @@ export default function GameplayVideo({ gameplay }) {
     )
   }
 
-  // Derived, not stored: the clips API returns thumbnailUrl: null for
-  // everything, so without this a YouTube link is a blank box with a glyph.
-  const still = thumbnailFor(gameplay)
+  // Last resort: a link with a picture on it. thumbnailFor alone left this
+  // blank for anything it cannot derive from the URL, which is what made the
+  // tile read as a black box; api/clip-thumb.js finishes the job server-side
+  // and 404s only when there is genuinely nothing, in which case the glyph
+  // below is the intended empty state rather than an accident.
+  const still = posterFor(gameplay)
 
   return (
     <a
@@ -120,7 +197,11 @@ export default function GameplayVideo({ gameplay }) {
       target="_blank"
       rel="noreferrer"
     >
-      {still ? <img src={still} alt="" /> : <span>&#9654;</span>}
+      {still && !stillFailed ? (
+        <img src={still} alt="" onError={() => setStillFailed(true)} />
+      ) : (
+        <span>&#9654;</span>
+      )}
       <span className="gameplay-viewer-play">▶</span>
     </a>
   )

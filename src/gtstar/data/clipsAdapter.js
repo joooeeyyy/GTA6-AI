@@ -274,3 +274,45 @@ export function isTiktokShortLink(url) {
     return false
   }
 }
+
+/**
+ * What Twitch can embed for a URL, or null.
+ *
+ * The player takes a different parameter for each kind of thing, and the URL
+ * is the only way to tell them apart:
+ *
+ *   /videos/<id>            a VOD      -> ?video=<id>
+ *   /<channel>/clip/<slug>  a clip     -> ?clip=<slug>
+ *   clips.twitch.tv/<slug>  a clip     -> ?clip=<slug>
+ *   /<channel>              a channel  -> ?channel=<channel>
+ *
+ * Without this, a shared VOD had no embeddable form at all and the clip page
+ * fell back to a static tile with an "open in a new tab" link.
+ */
+export function twitchEmbed(url) {
+  try {
+    const parsed = new URL(url)
+    const host = parsed.hostname.replace(/^www\./, '').toLowerCase()
+    if (!onDomain(host, 'twitch.tv')) return null
+
+    const segments = parsed.pathname.split('/').filter(Boolean)
+    if (host === 'clips.twitch.tv' && segments.length === 1) {
+      return { kind: 'clip', id: segments[0] }
+    }
+    const videoIndex = segments.indexOf('videos')
+    if (videoIndex >= 0 && /^\d+$/.test(segments[videoIndex + 1] || '')) {
+      return { kind: 'video', id: segments[videoIndex + 1] }
+    }
+    const clipIndex = segments.indexOf('clip')
+    if (clipIndex >= 0 && segments[clipIndex + 1]) {
+      return { kind: 'clip', id: segments[clipIndex + 1] }
+    }
+    const channel = segments.length === 1 ? segments[0].toLowerCase() : null
+    if (channel && !TWITCH_RESERVED_PATHS.has(channel)) {
+      return { kind: 'channel', id: channel }
+    }
+    return null
+  } catch {
+    return null
+  }
+}
