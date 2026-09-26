@@ -2364,3 +2364,10 @@
 
 .gts-alert.is-still .gts-alert-bell,
 .gts-alert.is-still .gts-alert-dot { animation: none; }
+
+/* The reminder is on screen for two seconds, of which the entry animation
+ * takes half a second. The three-cycle buzz runs 3.3s, so on a repeat it
+ * would be cut off mid-shake — one quick cycle fits the window. */
+.gts-alert.is-repeat { animation-duration: 320ms; }
+.gts-alert.is-repeat .gts-alert-bell { animation: gts-bell-buzz 900ms ease-in-out 1; }
+.gts-alert.is-repeat .gts-alert-copy strong { font-size: 12.5px; }

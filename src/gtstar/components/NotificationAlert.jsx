@@ -17,30 +17,44 @@
 // unsupported on iOS entirely, and gesture-gated elsewhere. Attempted,
 // never relied on.
 //
-// Shown once per tab. An alert that reappears on every navigation is noise.
+// Shown on every page load, but only the first one lingers.
+//
+// The first appearance on a device holds for nine seconds, with the chime
+// and the buzz — long enough to read and act on. Every load after that is a
+// two-second reminder, silent, because a full-length alert with a sound on
+// every visit is the thing people install blockers for. The counter lives in
+// localStorage so "first" means first on this device, not first in this tab.
+//
+// This fires on real page loads only. Route changes inside the app do not
+// remount the layout, so clicking around the board does not re-trigger it.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Bell, X } from 'lucide-react'
 import { ANNOUNCEMENTS } from '../data/announcements.js'
 import { track } from '../../firebase.js'
 
-const SHOWN_KEY = 'gtstar.notifAlert.v1'
+const SHOWN_COUNT_KEY = 'gtstar.notifAlert.count.v1'
 
-function alreadyShown() {
+/** How many times this device has seen the alert. */
+function shownCount() {
   try {
-    return sessionStorage.getItem(SHOWN_KEY) === '1'
+    return Number(localStorage.getItem(SHOWN_COUNT_KEY)) || 0
   } catch {
-    return false
+    return 0
   }
 }
 
-function markShown() {
+function recordShown(count) {
   try {
-    sessionStorage.setItem(SHOWN_KEY, '1')
+    localStorage.setItem(SHOWN_COUNT_KEY, String(count + 1))
   } catch {
-    /* Private mode — it may show again next navigation. */
+    /* Private mode — every load is then treated as the first. */
   }
 }
+
+/** The long, audible introduction happens once; after that it is a flash. */
+const FIRST_RUN_MS = 9000
+const REPEAT_MS = 2000
 
 /**
  * A two-note chime, synthesised rather than downloaded — an audio file for
@@ -98,6 +112,8 @@ function speak(text) {
 export default function NotificationAlert() {
   const [open, setOpen] = useState(false)
   const [leaving, setLeaving] = useState(false)
+  // Decided once on mount: whether this is the introduction or a reminder.
+  const [isFirstRun] = useState(() => shownCount() === 0)
   const armed = useRef(false)
 
   const reduced =
@@ -111,13 +127,16 @@ export default function NotificationAlert() {
   }, [])
 
   useEffect(() => {
-    if (alreadyShown()) return undefined
-
     // After the opener has cleared, so the two do not fight for the screen.
     const timer = window.setTimeout(() => {
+      const count = shownCount()
       setOpen(true)
-      markShown()
-      track('gtstar_notif_alert_shown')
+      recordShown(count)
+      track('gtstar_notif_alert_shown', { run: count + 1, firstRun: isFirstRun })
+
+      // Sound and haptics on the introduction only. Repeating them on every
+      // page load would make the site unpleasant to use.
+      if (!isFirstRun) return
 
       // Haptics: unsupported on iOS, gesture-gated elsewhere. Try anyway.
       try {
@@ -144,14 +163,18 @@ export default function NotificationAlert() {
     }, 2600)
 
     return () => window.clearTimeout(timer)
-  }, [])
+  }, [isFirstRun])
 
-  // Auto-retire, so it does not sit over the board indefinitely.
+  // Auto-retire. The introduction gets long enough to read and act on; a
+  // reminder gets two seconds, which is enough to register the bell.
   useEffect(() => {
     if (!open) return undefined
-    const timer = window.setTimeout(() => dismiss('timeout'), 9000)
+    const timer = window.setTimeout(
+      () => dismiss('timeout'),
+      isFirstRun ? FIRST_RUN_MS : REPEAT_MS,
+    )
     return () => window.clearTimeout(timer)
-  }, [open, dismiss])
+  }, [open, dismiss, isFirstRun])
 
   if (!open) return null
 
@@ -163,7 +186,12 @@ export default function NotificationAlert() {
   }
 
   return createPortal(
-    <div className={`gts-alert ${leaving ? 'is-leaving' : ''} ${reduced ? 'is-still' : ''}`} role="status">
+    <div
+      className={`gts-alert ${leaving ? 'is-leaving' : ''} ${reduced ? 'is-still' : ''} ${
+        isFirstRun ? '' : 'is-repeat'
+      }`}
+      role="status"
+    >
       <button type="button" className="gts-alert-main" onClick={openTray}>
         <span className="gts-alert-bell">
           <Bell aria-hidden="true" />
@@ -171,9 +199,11 @@ export default function NotificationAlert() {
         </span>
         <span className="gts-alert-copy">
           <strong>You have notifications from GTstar</strong>
-          <small>
-            {ANNOUNCEMENTS.length} update{ANNOUNCEMENTS.length === 1 ? '' : 's'} — tap to read
-          </small>
+          {isFirstRun && (
+            <small>
+              {ANNOUNCEMENTS.length} update{ANNOUNCEMENTS.length === 1 ? '' : 's'} — tap to read
+            </small>
+          )}
         </span>
       </button>
       <button
