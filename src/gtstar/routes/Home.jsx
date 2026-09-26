@@ -102,12 +102,9 @@ export default function Home() {
             </button>
           </div>
           <h1 className="discovery-heading">
-            Most upvotes wins. <em>Top 10 get sponsored</em> on our channels.
+            Your best play deserves an <em>audience</em>.
           </h1>
-          <p className="discovery-copy">
-            The board is ranked purely by upvotes — climb into the top 10 and we promote your clip
-            across the GTstar media platforms.
-          </p>
+          <p className="discovery-copy">Post a clip. Get upvoted. Climb the board.</p>
           <GameplaySubmission onCreated={() => setRefreshKey((value) => value + 1)} />
           <HeroProofBody />
         </section>
