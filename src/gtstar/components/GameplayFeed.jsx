@@ -16,7 +16,7 @@
 //    an empty titled box.
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { CalendarDays, Gamepad2, MessageCircle, Play, Search, Triangle, Trophy } from 'lucide-react'
+import { ArrowRight, CalendarDays, Gamepad2, MessageCircle, Play, Search, Triangle, Trophy } from 'lucide-react'
 import SelectDropdown from './SelectDropdown.jsx'
 import { GameplayService, GameplayApiService } from '../services/gameplayApi.js'
 import { gameCategories, gameplayCategories, categoryLabel } from '../domain/gameplay.js'
@@ -355,11 +355,21 @@ export function GameplayFeed({
             {sort === 'this-week' ? <CalendarDays aria-hidden="true" /> : <Trophy aria-hidden="true" />}
             {sort === 'this-week' ? 'This week' : 'All time'} · ranked by upvotes
           </h2>
-          {visibleItems.length > 0 && (
-            <span className="gts-board-count">
-              {visibleItems.length} clip{visibleItems.length === 1 ? '' : 's'}
-            </span>
-          )}
+          <span className="gts-board-meta">
+            {visibleItems.length > 0 && (
+              <span className="gts-board-count">
+                {visibleItems.length} clip{visibleItems.length === 1 ? '' : 's'}
+              </span>
+            )}
+            <Link
+              className="gts-board-full"
+              to={sort === 'this-week' ? '/this-week' : '/all-time'}
+              onClick={() => track('gtstar_full_board_click', { sort })}
+            >
+              View full board
+              <ArrowRight aria-hidden="true" />
+            </Link>
+          </span>
         </header>
 
         <div className="gameplay-list">

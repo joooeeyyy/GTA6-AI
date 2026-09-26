@@ -1989,3 +1989,43 @@
   .gtstar-app .gts-board-panel { padding: 11px 10px 8px; }
   .gtstar-app .gts-board-panel .gameplay-list { border-radius: 10px; }
 }
+
+/* The board card's header actions: the clip count and a way through to the
+ * dedicated board page. Mirrors the "Full board →" link the rankings rail
+ * carries, so the two panels have the same affordance in the same place. */
+.gtstar-app .gts-board-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.gtstar-app .gts-board-full {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 13px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: border-color 0.12s ease, transform 0.12s ease, color 0.12s ease;
+}
+
+.gtstar-app .gts-board-full svg { width: 13px; height: 13px; }
+
+.gtstar-app .gts-board-full:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+  transform: translateY(-1px);
+}
+
+@media (max-width: 560px) {
+  /* The count is the first thing to go when the header runs out of room —
+     the button is the useful half. */
+  .gtstar-app .gts-board-count { display: none; }
+  .gtstar-app .gts-board-full { padding: 5px 11px; font-size: 11px; }
+}
