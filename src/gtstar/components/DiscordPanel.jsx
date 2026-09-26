@@ -34,6 +34,17 @@ function formatCount(value) {
   return Number(value || 0).toLocaleString('en-US')
 }
 
+/**
+ * Below this, the member count is left out.
+ *
+ * Social proof cuts both ways: "2 members" is a stronger argument against
+ * joining than saying nothing at all, and the panel has a better line to lead
+ * with while the server is new. This withholds a true number rather than
+ * inventing a flattering one — the count appears, unmodified, as soon as it
+ * helps. It is never rounded up or padded.
+ */
+const MIN_MEMBERS_TO_SHOW = 30
+
 /** Forum and announcement channels are not "text channels"; say what they are. */
 function channelKind(type) {
   if (type === 5) return 'Announcements'
@@ -97,7 +108,7 @@ export default function DiscordPanel({ placement = 'landing', compact = false })
           <strong>{guild.name || 'The GTstar Discord'}</strong>
           {/* Only claimed when we actually know it. An invented number here
               would be the one thing that makes the whole panel untrustworthy. */}
-          {members > 0 ? (
+          {members >= MIN_MEMBERS_TO_SHOW ? (
             <small>
               <Users aria-hidden="true" />
               {formatCount(members)} members

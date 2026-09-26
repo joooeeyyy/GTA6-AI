@@ -9,8 +9,17 @@
 //
 // Set it to '' and the buttons simply don't render. That's on purpose: a
 // "Join Discord" button that 404s is worse than no button.
+// The previous default (discord.gg/qBrhByfZy) had expired, which Discord only
+// tells you if you ask — every Join button on the site, map and landing alike,
+// had been pointing at a dead link. This one is set to never expire. If it is
+// ever replaced, check the new link with:
+//
+//   GET https://discord.com/api/v10/invites/<code>?with_counts=true
+//
+// and confirm "expires_at": null, because a seven-day invite is the default
+// Discord hands you and it will fail silently a week later.
 const CONFIGURED_INVITE =
-  import.meta.env?.VITE_DISCORD_INVITE || 'https://discord.gg/qBrhByfZy'
+  import.meta.env?.VITE_DISCORD_INVITE || 'https://discord.gg/Q4HB9TuQET'
 
 /**
  * True for a real Discord invite. Guards against a typo'd or wrong-host link
