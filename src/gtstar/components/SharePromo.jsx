@@ -9,9 +9,10 @@
 // Nothing here is a claim about money. It describes the mechanism as built:
 // upvotes order the weekly board, and position decides how much of the
 // audience sees a clip. The rankings table beside it shows that being true.
-import { Triangle, Upload } from 'lucide-react'
+import { Sparkles, Triangle, Upload } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { formatCompactNumber } from '../utils/format.js'
+import { SPONSOR_NOTE } from '../config.js'
 
 /**
  * @param {object} props
@@ -39,8 +40,11 @@ export default function SharePromo({ gameplay, upvoted, count, onUpvote, emphasi
           )}
         </h2>
         <p>
-          The board is ranked purely by upvotes, and the top 10 get sponsored across the GTstar
-          media platforms — so one tap genuinely changes where this lands.
+          The board is ranked purely by upvotes — so one tap genuinely changes where this lands.
+        </p>
+        <p className="gts-promo-reward">
+          <Sparkles aria-hidden="true" />
+          {SPONSOR_NOTE}
         </p>
 
         <div className="gts-promo-actions">

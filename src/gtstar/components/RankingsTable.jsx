@@ -12,6 +12,7 @@ import { Link } from 'react-router-dom'
 import { Sparkles, Trophy, Triangle } from 'lucide-react'
 import { GameplayService } from '../services/gameplayApi.js'
 import { formatCompactNumber } from '../utils/format.js'
+import { SPONSOR_NOTE } from '../config.js'
 
 /**
  * @param {object} props
@@ -87,7 +88,7 @@ export default function RankingsTable({
       {showSponsorCut && (
         <p className="gts-ranks-note">
           <Sparkles aria-hidden="true" />
-          Top 10 get sponsored across the GTstar channels
+          {SPONSOR_NOTE}
         </p>
       )}
 

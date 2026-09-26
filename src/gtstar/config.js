@@ -18,3 +18,9 @@ export const COMMUNITY_SIZE_LABEL = `${new Intl.NumberFormat('en-US', {
   notation: 'compact',
   maximumFractionDigits: 0,
 }).format(COMMUNITY_SIZE)}+`
+
+// The board's reward, stated in one place so the rail, the board card and the
+// clip page cannot drift into promising slightly different things. It is a
+// commitment rather than a description of code, so it is worth being able to
+// change every instance of it in one edit.
+export const SPONSOR_NOTE = 'Top 10 get sponsored across GTstar socials — free'

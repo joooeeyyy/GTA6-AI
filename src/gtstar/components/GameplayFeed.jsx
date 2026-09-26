@@ -16,12 +16,13 @@
 //    an empty titled box.
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowRight, CalendarDays, Gamepad2, MessageCircle, Play, Search, Triangle, Trophy } from 'lucide-react'
+import { ArrowRight, CalendarDays, Gamepad2, MessageCircle, Play, Search, Sparkles, Triangle, Trophy } from 'lucide-react'
 import SelectDropdown from './SelectDropdown.jsx'
 import { GameplayService, GameplayApiService } from '../services/gameplayApi.js'
 import { gameCategories, gameplayCategories, categoryLabel } from '../domain/gameplay.js'
 import { formatCompactNumber, formatNumber, relativeTime } from '../utils/format.js'
 import { track } from '../../firebase.js'
+import { SPONSOR_NOTE } from '../config.js'
 import { useUpvote } from '../hooks/useUpvote.js'
 import ShareButton from './ShareButton.jsx'
 
@@ -371,6 +372,11 @@ export function GameplayFeed({
             </Link>
           </span>
         </header>
+
+        <p className="gts-ranks-note">
+          <Sparkles aria-hidden="true" />
+          {SPONSOR_NOTE}
+        </p>
 
         <div className="gameplay-list">
         {visibleItems.map((gameplay, index) => {

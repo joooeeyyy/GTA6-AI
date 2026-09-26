@@ -2029,3 +2029,24 @@
   .gtstar-app .gts-board-count { display: none; }
   .gtstar-app .gts-board-full { padding: 5px 11px; font-size: 11px; }
 }
+
+/* The reward line on the clip page promo. Same treatment as the panels use,
+ * so the offer looks like the same offer wherever it appears. */
+.gtstar-app .gts-promo-reward {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin: 10px 0 0;
+  padding: 8px 12px;
+  border: 1px solid rgba(var(--primary-rgb), 0.25);
+  border-radius: 11px;
+  background: #fff;
+  color: var(--primary);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.gtstar-app .gts-promo-reward svg { flex: 0 0 auto; width: 13px; height: 13px; }
+
+/* Inside the board card the note spans the full width above the list. */
+.gtstar-app .gts-board-panel .gts-ranks-note { margin: 0 0 10px; }
