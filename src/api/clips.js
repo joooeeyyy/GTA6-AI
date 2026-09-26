@@ -328,3 +328,74 @@ export async function uploadPosterFrame(blob) {
     return null
   }
 }
+
+/**
+ * Generate (or set) the poster frame for one clip that has none.
+ *
+ * With no `file`, the backend takes a frame from the clip's own video using
+ * ffmpeg — the only way to fix clips already in the feed, since our storage
+ * serves them without CORS headers and a canvas drawn from one is tainted.
+ * Pass a `file` to set an image by hand instead.
+ *
+ * Admin-only, and the backend refuses when no token is configured rather than
+ * falling open, so a 401 here means "wrong token" and a 503 means "the server
+ * has no GTA6_ADMIN_TOKEN set".
+ *
+ * @returns {Promise<{ ok: boolean, thumbnailUrl?: string, unauthorized?: boolean, error?: string }>}
+ */
+export async function generateClipThumbnail(videoId, token, { file, force } = {}) {
+  try {
+    const url = new URL(API.gta6.videoThumbnail(videoId), window.location.origin)
+    if (force) url.searchParams.set('force', 'true')
+
+    let body
+    if (file) {
+      body = new FormData()
+      body.append('file', file)
+    }
+
+    const res = await fetch(url.pathname + url.search, {
+      method: 'POST',
+      headers: token ? { 'X-Gta6-Admin-Token': token } : undefined,
+      body,
+    })
+    const data = await res.json().catch(() => null)
+    if (res.status === 401) return { ok: false, unauthorized: true }
+    if (!res.ok) return { ok: false, error: data?.error || `HTTP ${res.status}` }
+    return { ok: true, thumbnailUrl: data?.thumbnailUrl, skipped: data?.skipped }
+  } catch (err) {
+    return { ok: false, error: err?.message || 'Network error.' }
+  }
+}
+
+/**
+ * Fill in every missing poster frame across the newest clips, in one call.
+ *
+ * Each miss is an ffmpeg subprocess and a ranged read over the network, so
+ * this can take a while on a large backlog — the backend bounds it, and
+ * reports per-clip outcomes so a partial run is legible.
+ *
+ * @returns {Promise<{ ok: boolean, filled?: number, skipped?: number, failed?: number, results?: object[], unauthorized?: boolean, error?: string }>}
+ */
+export async function backfillClipThumbnails(token, { limit } = {}) {
+  try {
+    const query = limit ? `?limit=${encodeURIComponent(limit)}` : ''
+    const res = await fetch(`${API.gta6.videoThumbnailBackfill}${query}`, {
+      method: 'POST',
+      headers: token ? { 'X-Gta6-Admin-Token': token } : undefined,
+    })
+    const data = await res.json().catch(() => null)
+    if (res.status === 401) return { ok: false, unauthorized: true }
+    if (!res.ok) return { ok: false, error: data?.error || `HTTP ${res.status}` }
+    return {
+      ok: true,
+      scanned: data?.scanned ?? 0,
+      filled: data?.filled ?? 0,
+      skipped: data?.skipped ?? 0,
+      failed: data?.failed ?? 0,
+      results: data?.results || [],
+    }
+  } catch (err) {
+    return { ok: false, error: err?.message || 'Network error.' }
+  }
+}

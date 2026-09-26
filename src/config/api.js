@@ -71,6 +71,10 @@ export const API = {
     videoComments: (id) => `/api/v1/gta6/videos/${encodeURIComponent(id)}/comments`,
     videoUpload: `${BACKEND_URL}/api/v1/gta6/videos/upload`,
     videoUploadAndShare: `${BACKEND_URL}/api/v1/gta6/videos/upload-and-share`,
+    // Thumbnails for clips that already exist. Proxied like the rest, since
+    // these carry only JSON/multipart small enough for the hop.
+    videoThumbnail: (id) => `/api/v1/gta6/videos/${encodeURIComponent(id)}/thumbnail`,
+    videoThumbnailBackfill: '/api/v1/gta6/videos/thumbnails/backfill',
     pinMediaCounts: '/api/v1/gta6/pins/media-counts',
     pinMedia: (markerId) => `/api/v1/gta6/pins/${encodeURIComponent(markerId)}/media`,
     // Attaching goes straight to the backend for the same reason clip uploads do:

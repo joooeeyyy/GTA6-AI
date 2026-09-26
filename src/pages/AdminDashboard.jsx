@@ -8,7 +8,7 @@ import {
   loadMissions,
   saveMissions,
 } from '../api/gta6.js'
-import { fetchClips, deleteClip } from '../api/clips.js'
+import { fetchClips, deleteClip, backfillClipThumbnails } from '../api/clips.js'
 import { fetchVisitStats } from '../api/visits.js'
 import { getAdminToken, setAdminToken } from '../lib/adminToken.js'
 import { API } from '../config/api.js'
@@ -1016,6 +1016,14 @@ function ClipsPanel({ onStatus }) {
   const [loading, setLoading] = useState(true)
   const [busyId, setBusyId] = useState(null)
   const [confirmId, setConfirmId] = useState(null)
+  const [thumbBusy, setThumbBusy] = useState(false)
+
+  // Clips whose share card is still the site's generic advert. Only our own
+  // uploads count: a clip that links to YouTube or Twitch has a thumbnail on
+  // that page, which api/play-meta.js reads at share time.
+  const missingThumbnails = clips.filter(
+    (clip) => !clip.thumbnailUrl && /\.(mp4|webm|mov|m4v)(\?|$)/i.test(clip.videoUrl || ''),
+  ).length
 
   const load = async () => {
     setLoading(true)
@@ -1054,6 +1062,39 @@ function ClipsPanel({ onStatus }) {
     }
   }
 
+  // Ask the backend to take a frame from every upload that has no thumbnail.
+  // This has to run server-side: our storage serves clips without CORS
+  // headers, so the browser cannot read a frame back out of one.
+  const fillThumbnails = async () => {
+    setThumbBusy(true)
+    let result = await backfillClipThumbnails(getAdminToken())
+    if (result.unauthorized) {
+      const entered = window.prompt('Paste GTA6_ADMIN_TOKEN to generate thumbnails:')
+      if (entered && entered.trim()) {
+        setAdminToken(entered)
+        result = await backfillClipThumbnails(entered.trim())
+      }
+    }
+    setThumbBusy(false)
+
+    if (!result.ok) {
+      onStatus?.(
+        result.unauthorized
+          ? 'Admin token rejected — no thumbnails generated.'
+          : `Thumbnail run failed: ${result.error}`,
+      )
+      return
+    }
+    onStatus?.(
+      result.filled
+        ? `Generated ${result.filled} thumbnail${result.filled === 1 ? '' : 's'}.` +
+            (result.failed ? ` ${result.failed} could not be read.` : '') +
+            ' Share cards refresh within 5 minutes. ✓'
+        : 'Nothing to do — every clip we host already has a thumbnail. ✓',
+    )
+    load()
+  }
+
   return (
     <Section title={`Community clips (${clips.length})`}>
       <div className="flex items-center justify-between">
@@ -1064,6 +1105,25 @@ function ClipsPanel({ onStatus }) {
           Refresh
         </button>
       </div>
+
+      {/* Only offered when there is something to fix, so the dashboard does
+          not carry a button that does nothing most of the time. */}
+      {missingThumbnails > 0 && (
+        <div className="mt-2 flex items-center justify-between gap-3 rounded-lg bg-amber-500/10 px-2.5 py-2">
+          <p className="text-[11px] text-amber-200">
+            {missingThumbnails} uploaded clip{missingThumbnails === 1 ? '' : 's'} have no thumbnail,
+            so sharing {missingThumbnails === 1 ? 'it' : 'them'} shows the site advert instead of the
+            clip.
+          </p>
+          <button
+            onClick={fillThumbnails}
+            disabled={thumbBusy}
+            className="shrink-0 rounded-lg bg-amber-400 px-2.5 py-1.5 text-[11px] font-bold text-slate-900 disabled:opacity-50"
+          >
+            {thumbBusy ? 'Generating…' : 'Generate thumbnails'}
+          </button>
+        </div>
+      )}
 
       {loading && <p className="mt-2 text-[11px] text-slate-500">Loading clips…</p>}
       {!loading && clips.length === 0 && (
