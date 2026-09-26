@@ -280,12 +280,18 @@
     padding-bottom: 96px;
   }
 
-  /* The rail follows the feed instead of scrolling away after three cards.
-     Only safe here: below 900px the ported CSS collapses this to one column,
-     where sticky would pin a block mid-scroll. 88px clears the sticky header. */
+  /* Deliberately NOT sticky.
+   *
+   * This was "position: sticky; top: 88px" on every child of the rail, which
+   * meant Featured channels and Recently posted both pinned to the same line
+   * and the second scrolled straight over the first. Two sticky siblings in
+   * one scroll container always collide.
+   *
+   * Sticking the rail as a whole is no better: it is taller than a viewport
+   * once both panels have content, so the bottom of it would become
+   * unreachable. A rail that scrolls with the page is correct here. */
   .gtstar-app .discover-sidebar > .side-list {
-    position: sticky;
-    top: 88px;
+    position: static;
   }
 
   /* Hero carries the page on desktop, so it gets the extra room. */
@@ -1263,11 +1269,14 @@
   .gtstar-app .gts-play .creator-stats-card { grid-column: 1; }
   .gtstar-app .gts-play-upvotes { grid-column: 1; }
 
+  /* Column 2 carries the promo, the board and the thread. They stack in
+   * source order by auto-placement -- no row span, and not sticky.
+   *
+   * The comments panel previously claimed "grid-row: 2 / 6" and stuck to the
+   * top, which put it in the same cells as the two panels added later and
+   * overlapped all three. */
   .gtstar-app .gts-play .gameplay-comments {
     grid-column: 2;
-    grid-row: 2 / 6;
-    position: sticky;
-    top: 88px;
   }
 }
 
