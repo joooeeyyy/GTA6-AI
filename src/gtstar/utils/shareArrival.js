@@ -16,6 +16,13 @@
 // predicate, not a component, so it belongs here now the dialog is gone.
 export function isShareArrival(searchParams) {
   if (typeof window === 'undefined') return false
+
+  // A shared link always points at a clip. This guard matters more than it
+  // looks: the referrer check below is true for any direct visit — a typed
+  // URL, a bookmark, a fresh tab — so without it the board itself counted as
+  // a share arrival for most first-time visitors.
+  if (!window.location.pathname.startsWith('/play/')) return false
+
   if (searchParams?.get('s') === '1') return true
   try {
     const referrer = document.referrer

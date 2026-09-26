@@ -25,8 +25,6 @@ export default function GtstarLayout() {
   // Opener on every load, then the call to action. The landing renders
   // underneath the whole time — the splash is an overlay, never a gate, so a
   // slow montage can never delay the page itself.
-  // A share arrival skips the opener outright, so nothing gates the clip.
-  const [introDone, setIntroDone] = useState(false)
   const [viralOpen, setViralOpen] = useState(false)
   const [searchParams] = useSearchParams()
 
@@ -37,6 +35,12 @@ export default function GtstarLayout() {
   // Evaluated once on mount, before the router can rewrite the query.
   const [fromShare] = useState(() => isShareArrival(searchParams))
 
+  // Starts already-done when the opener is skipped. Derived from fromShare
+  // rather than defaulted to false, because the scroll lock below keys off
+  // this flag and only the splash can clear it — so a skipped splash used to
+  // leave the page permanently unscrollable.
+  const [introDone, setIntroDone] = useState(fromShare)
+
   const finishIntro = useCallback(() => {
     setIntroDone(true)
     if (!fromShare) setViralOpen(true)
@@ -45,13 +49,15 @@ export default function GtstarLayout() {
   // The splash locks scrolling for its two seconds so a stray swipe does not
   // move the page behind it.
   useEffect(() => {
-    if (introDone) return undefined
+    // Belt and braces: the lock is only ever wanted while the splash is
+    // actually on screen, so it checks both rather than trusting one flag.
+    if (introDone || fromShare) return undefined
     const previous = document.body.style.overflow
     document.body.style.overflow = 'hidden'
     return () => {
       document.body.style.overflow = previous
     }
-  }, [introDone])
+  }, [introDone, fromShare])
 
   useEffect(() => {
     document.documentElement.classList.add('gtstar-scroll')
