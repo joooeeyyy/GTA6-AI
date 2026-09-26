@@ -1900,3 +1900,52 @@
 .gtstar-app .gts-play .gameplay-comment-form button svg { width: 14px; height: 14px; }
 
 .gtstar-app .gts-play .gameplay-comment-list { gap: 8px; margin-top: 14px; }
+
+/* ------------------------------- the rankings panel on the board (extras)
+ * The panel itself is styled above, for the clip page. These add the pieces
+ * it needs when it leads the board rail: the reward caption, and a visible
+ * line at rank 10 so the sponsorship cut is shown rather than implied.
+ */
+.gtstar-app .gts-ranks-note {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 0 10px;
+  padding: 8px 11px;
+  border: 1px solid rgba(var(--primary-rgb), 0.25);
+  border-radius: 11px;
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.gtstar-app .gts-ranks-note svg { flex: 0 0 auto; width: 13px; height: 13px; }
+
+/* Rule across the list at the reward boundary. Reads as a cut-off rather
+   than as another row. */
+.gtstar-app .gts-ranks-cut {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 5px 2px;
+  color: var(--muted);
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.gtstar-app .gts-ranks-cut::before,
+.gtstar-app .gts-ranks-cut::after {
+  flex: 1 1 auto;
+  height: 1px;
+  background: repeating-linear-gradient(90deg, var(--line) 0 5px, transparent 5px 9px);
+  content: '';
+}
+
+/* The rail panel is a touch tighter than the clip-page one, which has a
+   whole column to itself. */
+.gtstar-app .discover-sidebar .gts-ranks { margin-bottom: 22px; }
+.gtstar-app .discover-sidebar .gts-rank-row { padding: 7px 9px; }

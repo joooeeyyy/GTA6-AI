@@ -7,9 +7,9 @@
 //
 // It is also honest in a way a promise is not: the numbers are the real
 // board. If the clip is last with zero votes, that is what it shows.
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Trophy, Triangle } from 'lucide-react'
+import { Sparkles, Trophy, Triangle } from 'lucide-react'
 import { GameplayService } from '../services/gameplayApi.js'
 import { formatCompactNumber } from '../utils/format.js'
 
@@ -18,8 +18,14 @@ import { formatCompactNumber } from '../utils/format.js'
  * @param {string} [props.highlightId]  clip to mark as "this one"
  * @param {'this-week'|'all-time'} [props.sort]
  * @param {number} [props.limit]
+ * @param {boolean} [props.showSponsorCut]  name the top-10 reward and mark the line
  */
-export default function RankingsTable({ highlightId, sort = 'this-week', limit = 8 }) {
+export default function RankingsTable({
+  highlightId,
+  sort = 'this-week',
+  limit = 8,
+  showSponsorCut = false,
+}) {
   const [rows, setRows] = useState(null)
 
   useEffect(() => {
@@ -78,9 +84,23 @@ export default function RankingsTable({ highlightId, sort = 'this-week', limit =
         <Link to={sort === 'this-week' ? '/this-week' : '/all-time'}>Full board →</Link>
       </header>
 
+      {showSponsorCut && (
+        <p className="gts-ranks-note">
+          <Sparkles aria-hidden="true" />
+          Top 10 get sponsored across the GTstar channels
+        </p>
+      )}
+
       <ol className="gts-rank-list">
         {shown.map((row) => (
-          <Row key={row.id} row={row} />
+          <Fragment key={row.id}>
+            <Row row={row} />
+            {showSponsorCut && row.position === 10 && (
+              <li className="gts-ranks-cut" aria-hidden="true">
+                <span>sponsorship line</span>
+              </li>
+            )}
+          </Fragment>
         ))}
         {highlightBelowCut && (
           <>

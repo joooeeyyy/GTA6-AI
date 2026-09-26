@@ -15,6 +15,7 @@ import { gameCategories, gameplayCategories } from '../domain/gameplay.js'
 import { defaultSort, sortFromPath } from '../components/SiteHeader.jsx'
 import { HeroPill, HeroProofBody } from '../components/HeroProof.jsx'
 import FeaturedChannels from '../components/FeaturedChannels.jsx'
+import RankingsTable from '../components/RankingsTable.jsx'
 
 export default function Home() {
   const location = useLocation()
@@ -140,6 +141,7 @@ export default function Home() {
             )}
           </div>
           <div className="discover-sidebar">
+            <RankingsTable sort={sort} limit={10} showSponsorCut />
             <FeaturedChannels limit={6} />
             {data?.recent?.length ? (
               <SideList title="Recently posted" items={data.recent} sort="recent" onOpen={openGameplay} />
