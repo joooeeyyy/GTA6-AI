@@ -20,6 +20,8 @@ import { GameplayService, GameplayApiService } from '../services/gameplayApi.js'
 import { formatCompactNumber, formatNumber, relativeTime } from '../utils/format.js'
 import { useAuth } from '../../contexts/AuthContext.jsx'
 import { sampleComments } from '../data/sampleComments.js'
+import { useUpvote } from '../hooks/useUpvote.js'
+import ShareButton from '../components/ShareButton.jsx'
 import { track } from '../../firebase.js'
 
 /** Stable colour per commenter, so an avatar does not change between renders. */
@@ -43,6 +45,11 @@ export default function Play() {
 
   // True only when the thread is sample data, so the UI can say so plainly.
   const showingSamples = comments.some((comment) => comment.isSample)
+
+  // A shared link lands here, so this page has to be able to take the vote it
+  // was shared to collect. Same hook the feed card uses.
+  const { upvoted, count: upvoteCount, animating, toggle: toggleUpvote } =
+    useUpvote(slug, gameplay?.upvoteCount ?? 0)
 
   useEffect(() => {
     let active = true
@@ -232,9 +239,20 @@ export default function Play() {
         )}
       </section>
 
-      <p className="gts-play-upvotes">
-        <Triangle aria-hidden="true" /> {formatCompactNumber(gameplay.upvoteCount)} upvotes
-      </p>
+      <div className="gts-play-actions">
+        <button
+          type="button"
+          className={`upvote-button gts-play-upvote ${upvoted ? 'upvoted' : ''} ${animating ? 'upvote-animated' : ''}`}
+          aria-pressed={upvoted}
+          aria-label={`${formatCompactNumber(upvoteCount)} upvotes`}
+          title={upvoted ? 'Remove upvote' : 'Upvote this clip'}
+          onClick={() => void toggleUpvote()}
+        >
+          <Triangle aria-hidden="true" fill={upvoted ? 'currentColor' : 'none'} />
+          <span>{formatCompactNumber(upvoteCount)}</span>
+        </button>
+        <ShareButton gameplay={gameplay} variant="page" />
+      </div>
     </main>
   )
 }

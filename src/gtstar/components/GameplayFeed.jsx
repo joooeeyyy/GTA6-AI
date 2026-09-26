@@ -22,34 +22,16 @@ import { GameplayService, GameplayApiService } from '../services/gameplayApi.js'
 import { gameCategories, gameplayCategories, categoryLabel } from '../domain/gameplay.js'
 import { formatCompactNumber, formatNumber, relativeTime } from '../utils/format.js'
 import { track } from '../../firebase.js'
-
-// Shared with src/components/ClipsFeed.jsx on purpose: a clip liked from the
-// map rail should read as upvoted here, and vice versa.
-const LIKED_KEY = 'gta6clips.liked.v1'
-
-function loadLiked() {
-  try {
-    return new Set(JSON.parse(localStorage.getItem(LIKED_KEY)) || [])
-  } catch {
-    return new Set()
-  }
-}
-
-function persistLiked(set) {
-  try {
-    localStorage.setItem(LIKED_KEY, JSON.stringify([...set]))
-  } catch {
-    /* Private mode — the vote still lands on the server, it just won't persist. */
-  }
-}
+import { useUpvote } from '../hooks/useUpvote.js'
+import ShareButton from './ShareButton.jsx'
 
 // Positions that earn a "TOP n" divider in the list. From the original.
 const rankingMilestones = new Set([10, 20, 50, 100])
 
 function Card({ gameplay, position, onOpen, onComments, side }) {
-  const [upvoted, setUpvoted] = useState(() => loadLiked().has(gameplay.id))
-  const [upvoteAnimation, setUpvoteAnimation] = useState(false)
-  const [upvoteCount, setUpvoteCount] = useState(gameplay.upvoteCount)
+  // Same hook the clip page uses, so a vote behaves identically on both.
+  const { upvoted, count: upvoteCount, animating: upvoteAnimation, toggle: upvote } =
+    useUpvote(gameplay.id, gameplay.upvoteCount)
   const [thumbnailFailed, setThumbnailFailed] = useState(false)
   // Latest comment, surfaced on the card itself. A count tells you a thread
   // exists; the actual line is what makes someone open it.
@@ -96,37 +78,6 @@ function Card({ gameplay, position, onOpen, onComments, side }) {
   const openGameplay = () => {
     track('gtstar_gameplay_opened', { id: gameplay.id })
     onOpen?.(gameplay)
-  }
-
-  const upvote = async () => {
-    const liked = loadLiked()
-    const already = liked.has(gameplay.id)
-
-    // Optimistic: the button is the whole interaction, so it has to respond
-    // now and reconcile later rather than wait on the round trip.
-    if (already) liked.delete(gameplay.id)
-    else liked.add(gameplay.id)
-    persistLiked(liked)
-    setUpvoted(!already)
-    setUpvoteCount((count) => Math.max(0, count + (already ? -1 : 1)))
-    if (!already) {
-      setUpvoteAnimation(true)
-      window.setTimeout(() => setUpvoteAnimation(false), 700)
-    }
-
-    try {
-      await (already ? GameplayApiService.removeUpvote(gameplay.id) : GameplayApiService.upvote(gameplay.id))
-      track(already ? 'gtstar_gameplay_unupvoted' : 'gtstar_gameplay_upvoted', { id: gameplay.id })
-    } catch {
-      // Put it back the way it was; a vote that silently failed is worse than
-      // one that visibly bounced.
-      const reverted = loadLiked()
-      if (already) reverted.add(gameplay.id)
-      else reverted.delete(gameplay.id)
-      persistLiked(reverted)
-      setUpvoted(already)
-      setUpvoteCount((count) => Math.max(0, count + (already ? 1 : -1)))
-    }
   }
 
   const featured = !side && position !== undefined && position <= 3
@@ -251,6 +202,7 @@ function Card({ gameplay, position, onOpen, onComments, side }) {
               <Triangle aria-hidden="true" fill={upvoted ? 'currentColor' : 'none'} />
               <span>{formatCompactNumber(upvoteCount)}</span>
             </button>
+            <ShareButton gameplay={gameplay} variant="card" />
           </div>
         )}
       </div>

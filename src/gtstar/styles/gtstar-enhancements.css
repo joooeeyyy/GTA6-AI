@@ -1341,3 +1341,87 @@
   .gtstar-app .gts-card-bubble { transition: opacity 200ms ease; transform: none; }
   .gtstar-app .gts-card-bubble.is-on { transform: none; }
 }
+
+/* --------------------------------------------------------------- sharing
+ * A share control on every clip, plus a real upvote button on the clip page.
+ *
+ * The page pair sits together because they are one action in two halves:
+ * share the link, collect the vote. Splitting them across the page would
+ * make the connection invisible.
+ */
+.gtstar-app .gts-play-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.gtstar-app .gts-play-upvote {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 0 18px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--ink);
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 700;
+  transition: transform 0.12s ease, border-color 0.12s ease, background-color 0.12s ease;
+}
+
+.gtstar-app .gts-play-upvote svg { width: 16px; height: 16px; }
+.gtstar-app .gts-play-upvote:hover { border-color: var(--ink); transform: translateY(-1px); }
+
+/* Voted state is unmistakable: this is the one control the whole board runs
+   on, so "did that register" should never be a question. */
+.gtstar-app .gts-play-upvote.upvoted {
+  border-color: transparent;
+  background: var(--primary);
+  color: #fff;
+}
+
+.gtstar-app .gts-share {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition: color 0.12s ease, background-color 0.12s ease, transform 0.12s ease;
+}
+
+.gtstar-app .gts-share svg { width: 15px; height: 15px; }
+
+/* On a card it is an icon among the other count buttons. */
+.gtstar-app .gts-share-card {
+  padding: 5px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.gtstar-app .gts-share-card:hover { background: rgba(21, 21, 21, 0.06); color: var(--ink); }
+
+/* On the clip page it is a labelled action beside the upvote, because that is
+   where the creator lands after posting and the prompt has to be legible. */
+.gtstar-app .gts-share-page {
+  min-height: 42px;
+  padding: 0 18px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.gtstar-app .gts-share-page:hover { border-color: var(--ink); transform: translateY(-1px); }
+
+/* Confirmation. A share nobody can tell worked gets pressed twice. */
+.gtstar-app .gts-share.is-copied { color: #0a7d2e; }
+.gtstar-app .gts-share-page.is-copied { border-color: #0a7d2e; }
+.gtstar-app .gts-share-card.is-copied { background: rgba(10, 125, 46, 0.1); }
