@@ -25,6 +25,10 @@ import ShareButton from '../components/ShareButton.jsx'
 import { isShareArrival } from '../utils/shareArrival.js'
 import SharePromo from '../components/SharePromo.jsx'
 import RankingsTable from '../components/RankingsTable.jsx'
+import DiscordPanel from '../components/DiscordPanel.jsx'
+import { FaDiscord } from 'react-icons/fa6'
+import { discordVerifyUrl, recordDiscordClick } from '../../api/discord.js'
+import { DISCORD_INVITE } from '../../config/community.js'
 import { track } from '../../firebase.js'
 
 /** Stable colour per commenter, so an avatar does not change between renders. */
@@ -45,6 +49,10 @@ export default function Play() {
   const [commentText, setCommentText] = useState('')
   const [posting, setPosting] = useState(false)
   const [notFound, setNotFound] = useState(false)
+  // Which refusal, if any, the comment box is currently explaining. Cleared
+  // as soon as they edit the text, so a stale gate never sits under a fresh
+  // attempt.
+  const [commentBlock, setCommentBlock] = useState(null)
 
   // True only when the thread is sample data, so the UI can say so plainly.
   const showingSamples = comments.some((comment) => comment.isSample)
@@ -124,10 +132,25 @@ export default function Play() {
       const refreshed = await GameplayApiService.fetchComments(slug)
       setComments(refreshed?.length ? refreshed : [optimistic])
       track('gtstar_comment_created', { id: slug })
-    } catch {
+    } catch (error) {
       // Roll the optimistic row back and hand the text back to the reader.
       setComments((current) => current.filter((c) => c.id !== optimistic.id))
       setCommentText(text)
+
+      // Two refusals are not errors, they are the next step. Saying "could
+      // not post" to someone who simply has not joined yet wastes the moment
+      // they were most willing to.
+      if (error?.code === 'discord_membership_required') {
+        setCommentBlock('discord')
+        track('gtstar_comment_discord_gate', { id: slug })
+      } else if (error?.code === 'sign_in_required') {
+        setCommentBlock('signin')
+        window.dispatchEvent(
+          new CustomEvent('gtstar:open-account', { detail: { reason: 'comment' } }),
+        )
+      } else {
+        setCommentBlock('error')
+      }
     } finally {
       setPosting(false)
     }
@@ -205,6 +228,10 @@ export default function Play() {
 
       <RankingsTable highlightId={gameplay.id} sort="this-week" limit={8} />
 
+      {/* Directly above the thread: the comment gate lives in there, so the
+          invitation belongs immediately before the thing it unlocks. */}
+      <DiscordPanel placement="clip" compact />
+
       <section id="gameplay-comments" className="gameplay-comments">
         <div className="gameplay-comments-heading">
           <span>
@@ -218,7 +245,10 @@ export default function Play() {
           <input
             type="text"
             value={commentText}
-            onChange={(event) => setCommentText(event.target.value)}
+            onChange={(event) => {
+              setCommentText(event.target.value)
+              if (commentBlock) setCommentBlock(null)
+            }}
             placeholder={user ? 'Add a comment' : 'Add a comment as anonymous'}
             maxLength={500}
             aria-label="Add a comment"
@@ -228,6 +258,54 @@ export default function Play() {
             {posting ? 'Sending' : 'Send'}
           </button>
         </form>
+
+        {/* The gate, shown only after someone has actually tried to comment.
+            Putting it here rather than in place of the box is deliberate: the
+            text they wrote is still in the field, so joining and coming back
+            costs them nothing, and they have already demonstrated they want
+            to say something — which is the moment the ask is easiest. */}
+        {commentBlock === 'discord' && (
+          <div className="gts-comment-gate" role="alert">
+            <p>
+              <FaDiscord aria-hidden="true" />
+              <strong>Join the Discord to comment.</strong>
+              <span>
+                Comments come from the community, so we check you are in it. Your comment is still
+                here — join, verify, and send it.
+              </span>
+            </p>
+            <div className="gts-comment-gate-actions">
+              {DISCORD_INVITE && (
+                <a
+                  className="button-3d gts-discord-cta"
+                  href={DISCORD_INVITE}
+                  target="_blank"
+                  rel="noreferrer"
+                  onClick={() => {
+                    track('gtstar_discord_click', { placement: 'comment-gate' })
+                    void recordDiscordClick(userId, 'comment-gate')
+                  }}
+                >
+                  <FaDiscord aria-hidden="true" /> Join the Discord
+                </a>
+              )}
+              {/* Joining and proving it are separate steps: Discord will not
+                  tell us about a membership we were never authorised to see. */}
+              <a
+                className="button-3d button-3d-outline gts-comment-gate-verify"
+                href={discordVerifyUrl(userId || 'anonymous')}
+              >
+                I have joined — verify me
+              </a>
+            </div>
+          </div>
+        )}
+
+        {commentBlock === 'error' && (
+          <p className="form-hint error-text" role="alert">
+            That comment did not send. Try again in a moment.
+          </p>
+        )}
 
         {comments.length === 0 ? (
           // An invitation, not a dead end. The box above is the next step, so

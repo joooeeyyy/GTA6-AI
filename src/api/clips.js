@@ -281,11 +281,24 @@ export async function addComment(id, { text, userId, username, userProfileImageU
       headers,
       body: JSON.stringify({ text, userId, username, userProfileImageUrl }),
     })
-    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    if (!res.ok) {
+      // Throw with the backend's own reason attached, rather than swallowing
+      // it. This used to return null on every failure, which meant a refused
+      // comment was indistinguishable from a network problem — and because
+      // nothing threw, the caller carried on as though it had posted. A
+      // comment rejected by the Discord gate looked like a comment accepted.
+      const body = await res.json().catch(() => null)
+      const error = new Error(body?.error || `HTTP ${res.status}`)
+      error.code = body?.code || (res.status === 401 ? 'sign_in_required' : 'comment_failed')
+      error.status = res.status
+      // The backend hands back where to send someone to prove membership.
+      error.verifyPath = body?.verifyPath
+      throw error
+    }
     return await res.json()
   } catch (err) {
     console.warn('[gta6] add comment failed:', err.message)
-    return null
+    throw err
   }
 }
 

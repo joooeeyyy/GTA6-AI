@@ -15,6 +15,7 @@ import { gameCategories, gameplayCategories } from '../domain/gameplay.js'
 import { defaultSort, sortFromPath } from '../components/SiteHeader.jsx'
 import { HeroPill, HeroProofBody } from '../components/HeroProof.jsx'
 import FeaturedChannels from '../components/FeaturedChannels.jsx'
+import DiscordPanel from '../components/DiscordPanel.jsx'
 
 export default function Home() {
   const location = useLocation()
@@ -132,13 +133,19 @@ export default function Home() {
                 // The live rail is always empty here (clips are uploads, never
                 // streams), so the mobile slot it was built for shows the
                 // featured channels instead of nothing.
-                mobileLive={<FeaturedChannels limit={4} />}
+                mobileLive={
+                  <>
+                    <DiscordPanel placement="landing-mobile" compact />
+                    <FeaturedChannels limit={4} />
+                  </>
+                }
               />
             ) : (
               <p className="empty-state">Loading gameplays…</p>
             )}
           </div>
           <div className="discover-sidebar">
+            <DiscordPanel placement="landing-sidebar" compact />
             <FeaturedChannels limit={6} />
             {data?.recent?.length ? (
               <SideList title="Recently posted" items={data.recent} sort="recent" onOpen={openGameplay} />

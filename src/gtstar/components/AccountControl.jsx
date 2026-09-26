@@ -14,7 +14,9 @@
 // something to lose and is therefore worth asking.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { LogOut, User, X } from 'lucide-react'
+import DiscordPanel from './DiscordPanel.jsx'
+import { discordVerifyUrl } from '../../api/discord.js'
+import { Check, LogOut, User, X } from 'lucide-react'
 import { useAuth } from '../../contexts/AuthContext.jsx'
 import { track } from '../../firebase.js'
 
@@ -49,6 +51,11 @@ export default function AccountControl() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [menuOpen, setMenuOpen] = useState(false)
+  // Registration is two steps now: the account, then the Discord join.
+  // Kept as a step rather than a separate dialog so the second one cannot be
+  // missed - the sheet stays open across it.
+  const [step, setStep] = useState('form')
+  const [joinedDuringOnboarding, setJoinedDuringOnboarding] = useState(false)
   const menuRef = useRef(null)
 
   const close = useCallback(() => {
@@ -102,6 +109,12 @@ export default function AccountControl() {
       if (mode === 'register') {
         await register(email.trim(), password)
         track('gtstar_account_created', { reason })
+        // Not closed on success: joining the community is part of signing up,
+        // and the moment right after an account is created is the only one
+        // where that ask costs nothing.
+        setStep('discord')
+        track('gtstar_onboarding_discord_shown', { reason })
+        return
       } else {
         await login(email.trim(), password)
         track('gtstar_signed_in', { reason })
@@ -113,9 +126,78 @@ export default function AccountControl() {
     }
   }
 
+  // The Discord step of registration.
+  //
+  // Rendered from the signed-in branch on purpose: the account exists by the
+  // time this shows, so the component would otherwise have already swapped
+  // itself for the avatar and taken the sheet with it.
+  //
+  // There is a quiet way past it. The account is already created, so trapping
+  // someone here would only produce an account they cannot use — and the
+  // requirement is enforced where it actually matters, at the comment box,
+  // which refuses and explains itself. A dead end here would just be a worse
+  // version of the same rule.
+  const discordStep =
+    step === 'discord' && typeof document !== 'undefined'
+      ? createPortal(
+          <div className="modal-backdrop" role="presentation">
+            <div
+              className="submission-sheet gts-account-sheet gts-onboard-sheet"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="onboard-title"
+            >
+              <div className="sheet-heading-row">
+                <h2 id="onboard-title">You&rsquo;re in. One more step.</h2>
+              </div>
+
+              <p className="sheet-copy">
+                Commenting and clip feedback run through our Discord, so joining is part of
+                setting up. It is where clips get watched before they hit the board.
+              </p>
+
+              <DiscordPanel placement="onboarding" compact />
+
+              <div className="gts-onboard-actions">
+                {/* Joining and proving it are two things: Discord will not tell
+                    us about a membership we were never authorised to see. */}
+                <a
+                  className="button-3d gts-onboard-verify"
+                  href={discordVerifyUrl(userId || 'anonymous')}
+                  onClick={() => {
+                    setJoinedDuringOnboarding(true)
+                    track('gtstar_onboarding_discord_verify')
+                  }}
+                >
+                  <Check aria-hidden="true" /> I have joined — verify me
+                </a>
+                <button
+                  type="button"
+                  className="gts-onboard-later"
+                  onClick={() => {
+                    setStep('form')
+                    setOpen(false)
+                    track('gtstar_onboarding_discord_skipped')
+                  }}
+                >
+                  I&rsquo;ll do this later
+                </button>
+              </div>
+
+              <p className="gts-onboard-note">
+                You can comment once you have joined and verified.
+              </p>
+            </div>
+          </div>,
+          document.body,
+        )
+      : null
+
   if (user) {
     const initial = (userId || user.email || '?').charAt(0).toUpperCase()
     return (
+      <>
+      {discordStep}
       <div className="gts-account" ref={menuRef}>
         <button
           type="button"
@@ -145,6 +227,7 @@ export default function AccountControl() {
           </div>
         )}
       </div>
+      </>
     )
   }
 

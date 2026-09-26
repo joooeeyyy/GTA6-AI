@@ -2503,3 +2503,357 @@
   color: var(--primary);
   font-size: 12px;
 }
+
+/* ─── Discord panel ──────────────────────────────────────────────────────────
+ *
+ * On the landing page and on every shared clip page. Styled as a card with
+ * Discord's own colour so it reads as "that place I already use", not as a
+ * site advert — the brand mark is doing most of the persuading.
+ *
+ * The channel rows are the substance, so they get the contrast; the copy
+ * around them is deliberately quiet. */
+.gtstar-app .gts-discord {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid #d8d5f5;
+  border-radius: 18px;
+  /* A wash rather than full Discord blurple: the panel sits inside a light
+     page and a saturated block would fight everything around it. */
+  background: linear-gradient(180deg, #f6f5ff 0%, #fff 62%);
+  box-shadow: 0 10px 28px rgba(88, 101, 242, 0.1);
+}
+
+.gtstar-app .gts-discord-head {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 11px;
+}
+
+.gtstar-app .gts-discord-mark {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 13px;
+  background: #5865f2;
+  color: #fff;
+}
+
+.gtstar-app .gts-discord-mark svg {
+  width: 25px;
+  height: 25px;
+}
+
+.gtstar-app .gts-discord-title {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.gtstar-app .gts-discord-title strong {
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.gtstar-app .gts-discord-title small {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.gtstar-app .gts-discord-title small svg {
+  width: 13px;
+  height: 13px;
+}
+
+/* The live signal. A green dot beside a number is read as "right now" far
+   faster than the words are. */
+.gtstar-app .gts-discord-dot {
+  width: 7px;
+  height: 7px;
+  margin-left: 2px;
+  border-radius: 50%;
+  background: #23a55a;
+  box-shadow: 0 0 0 3px rgba(35, 165, 90, 0.18);
+}
+
+.gtstar-app .gts-discord-joined {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: rgba(35, 165, 90, 0.12);
+  color: #1a7f46;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.gtstar-app .gts-discord-joined svg {
+  width: 13px;
+  height: 13px;
+}
+
+.gtstar-app .gts-discord-channels {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: #fff;
+  list-style: none;
+}
+
+.gtstar-app .gts-discord-channels li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 7px;
+  border-radius: 9px;
+}
+
+.gtstar-app .gts-discord-channels li:nth-child(odd) {
+  background: #fafafa;
+}
+
+.gtstar-app .gts-discord-channel {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 700;
+  /* Long channel names are common; truncate rather than wrap a single row. */
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.gtstar-app .gts-discord-channel svg {
+  flex: 0 0 13px;
+  width: 13px;
+  height: 13px;
+  color: #8e8e8e;
+}
+
+.gtstar-app .gts-discord-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.gtstar-app .gts-discord-count svg {
+  width: 12px;
+  height: 12px;
+  color: #8e8e8e;
+}
+
+.gtstar-app .gts-discord-count.is-quiet {
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 11px;
+}
+
+.gtstar-app .gts-discord-approx {
+  margin: -4px 0 0;
+  color: var(--muted);
+  font-size: 10.5px;
+}
+
+.gtstar-app .gts-discord-reasons {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gtstar-app .gts-discord-reasons li {
+  display: flex;
+  gap: 7px;
+  color: var(--ink);
+  font-size: 13px;
+}
+
+/* A tick drawn in CSS rather than nine more icon nodes. */
+.gtstar-app .gts-discord-reasons li::before {
+  color: #5865f2;
+  font-weight: 900;
+  content: "✓";
+}
+
+.gtstar-app .gts-discord-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 46px;
+  border-color: #3b45c2 !important;
+  background: #5865f2 !important;
+  color: #fff !important;
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.gtstar-app .gts-discord-cta svg {
+  width: 17px;
+  height: 17px;
+}
+
+.gtstar-app .gts-discord-cta:disabled {
+  opacity: 0.55;
+}
+
+.gtstar-app .gts-discord-broken {
+  margin: 0;
+  color: #b3261e;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+/* The sidebar and the clip page have less room than the hero. */
+.gtstar-app .gts-discord.is-compact {
+  padding: 13px;
+  gap: 10px;
+}
+
+.gtstar-app .gts-discord.is-compact .gts-discord-head {
+  grid-template-columns: 38px minmax(0, 1fr) auto;
+}
+
+.gtstar-app .gts-discord.is-compact .gts-discord-mark {
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+}
+
+.gtstar-app .gts-discord.is-compact .gts-discord-mark svg {
+  width: 21px;
+  height: 21px;
+}
+
+.gtstar-app .gts-discord.is-compact .gts-discord-title strong {
+  font-size: 14px;
+}
+
+/* The Discord step of registration. Reuses the account sheet so it looks like
+   the same flow continuing, not a new dialog interrupting it. */
+.gtstar-app .gts-onboard-sheet {
+  display: grid;
+  gap: 13px;
+}
+
+.gtstar-app .gts-onboard-actions {
+  display: grid;
+  gap: 8px;
+  justify-items: center;
+}
+
+.gtstar-app .gts-onboard-verify {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  width: 100%;
+  min-height: 46px;
+  text-decoration: none;
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.gtstar-app .gts-onboard-verify svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* Quiet on purpose. The way out has to exist — the account already exists by
+   this point, so a dead end would only create accounts nobody can use — but
+   it should not compete with the thing we are asking for. */
+.gtstar-app .gts-onboard-later {
+  padding: 4px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: underline;
+}
+
+.gtstar-app .gts-onboard-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 11.5px;
+  text-align: center;
+}
+
+/* The comment gate, shown under the box after a refused attempt. Amber rather
+   than red: nothing went wrong, there is just a step outstanding. */
+.gtstar-app .gts-comment-gate {
+  display: grid;
+  gap: 11px;
+  margin-top: 10px;
+  padding: 13px;
+  border: 1px solid #d8d5f5;
+  border-radius: 15px;
+  background: linear-gradient(180deg, #f6f5ff 0%, #fff 70%);
+}
+
+.gtstar-app .gts-comment-gate p {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  gap: 3px 9px;
+  margin: 0;
+}
+
+.gtstar-app .gts-comment-gate p svg {
+  grid-row: span 2;
+  width: 22px;
+  height: 22px;
+  color: #5865f2;
+}
+
+.gtstar-app .gts-comment-gate strong {
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.gtstar-app .gts-comment-gate span {
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.gtstar-app .gts-comment-gate-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.gtstar-app .gts-comment-gate-actions > * {
+  flex: 1 1 180px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 42px;
+  text-decoration: none;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.gtstar-app .gts-comment-gate-verify {
+  white-space: nowrap;
+}

@@ -75,6 +75,11 @@ export const API = {
     // these carry only JSON/multipart small enough for the hop.
     videoThumbnail: (id) => `/api/v1/gta6/videos/${encodeURIComponent(id)}/thumbnail`,
     videoThumbnailBackfill: '/api/v1/gta6/videos/thumbnails/backfill',
+    // Discord community. See src/api/discord.js.
+    discordChannels: '/api/v1/gta6/discord/channels',
+    discordStatus: (userId) => `/api/v1/gta6/discord/status/${encodeURIComponent(userId)}`,
+    discordConnect: (userId) => `/api/v1/gta6/discord/connect?userId=${encodeURIComponent(userId)}`,
+    discordClick: '/api/v1/gta6/discord/click',
     pinMediaCounts: '/api/v1/gta6/pins/media-counts',
     pinMedia: (markerId) => `/api/v1/gta6/pins/${encodeURIComponent(markerId)}/media`,
     // Attaching goes straight to the backend for the same reason clip uploads do:
