@@ -22,7 +22,9 @@ import { useAuth } from '../../contexts/AuthContext.jsx'
 import { sampleComments } from '../data/sampleComments.js'
 import { useUpvote } from '../hooks/useUpvote.js'
 import ShareButton from '../components/ShareButton.jsx'
-import ShareArrivalPrompt, { isShareArrival } from '../components/ShareArrivalPrompt.jsx'
+import { isShareArrival } from '../utils/shareArrival.js'
+import SharePromo from '../components/SharePromo.jsx'
+import RankingsTable from '../components/RankingsTable.jsx'
 import { track } from '../../firebase.js'
 
 /** Stable colour per commenter, so an avatar does not change between renders. */
@@ -190,6 +192,19 @@ export default function Play() {
         </div>
       )}
 
+      {/* Inline, not a dialog. Emphasised for a share arrival, still present
+          for a reader who clicked through — the board is useful context
+          either way. */}
+      <SharePromo
+        gameplay={gameplay}
+        upvoted={upvoted}
+        count={upvoteCount}
+        onUpvote={toggleUpvote}
+        emphasised={fromShare}
+      />
+
+      <RankingsTable highlightId={gameplay.id} sort="this-week" limit={8} />
+
       <section id="gameplay-comments" className="gameplay-comments">
         <div className="gameplay-comments-heading">
           <span>
@@ -259,16 +274,6 @@ export default function Play() {
         <ShareButton gameplay={gameplay} variant="page" />
       </div>
 
-      {/* Only for someone who arrived from a shared link, never for a reader
-          clicking through from the board. */}
-      {fromShare && (
-        <ShareArrivalPrompt
-          gameplay={gameplay}
-          upvoted={upvoted}
-          count={upvoteCount}
-          onUpvote={toggleUpvote}
-        />
-      )}
     </main>
   )
 }

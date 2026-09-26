@@ -16,7 +16,7 @@ import SiteHeader from './components/SiteHeader.jsx'
 import SiteFooter from './components/SiteFooter.jsx'
 import IntroSplash from './components/IntroSplash.jsx'
 import GoViralDialog from './components/GoViralDialog.jsx'
-import { isShareArrival } from './components/ShareArrivalPrompt.jsx'
+import { isShareArrival } from './utils/shareArrival.js'
 import './styles/gtstar.css'
 // After the port, so the hero overrides in here win the cascade.
 import './styles/gtstar-enhancements.css'
@@ -25,6 +25,7 @@ export default function GtstarLayout() {
   // Opener on every load, then the call to action. The landing renders
   // underneath the whole time — the splash is an overlay, never a gate, so a
   // slow montage can never delay the page itself.
+  // A share arrival skips the opener outright, so nothing gates the clip.
   const [introDone, setIntroDone] = useState(false)
   const [viralOpen, setViralOpen] = useState(false)
   const [searchParams] = useSearchParams()
@@ -65,7 +66,10 @@ export default function GtstarLayout() {
       </div>
       <SiteFooter />
       <ScrollRestoration />
-      {!introDone && <IntroSplash onDone={finishIntro} />}
+      {/* Neither the opener nor the advert runs for a shared link: that
+          visitor came to watch one specific clip, and the pitch is embedded
+          on the clip page instead. */}
+      {!introDone && !fromShare && <IntroSplash onDone={finishIntro} />}
       <GoViralDialog open={viralOpen} onClose={() => setViralOpen(false)} />
     </div>
   )

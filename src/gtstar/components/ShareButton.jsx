@@ -26,7 +26,7 @@ export function shareUrlFor(gameplayId) {
     typeof window === 'undefined' ? 'https://www.mygtastar.com' : window.location.origin
   // ?s=1 marks the arrival as coming from a share, so the clip page can show
   // the upvote prompt to a newcomer without showing it to someone who just
-  // clicked through from the board. See ShareArrivalPrompt.
+  // clicked through from the board. See utils/shareArrival.js.
   return `${origin}/play/${encodeURIComponent(gameplayId)}?s=1`
 }
 
