@@ -222,6 +222,9 @@ export function GameplayFeed({
   onOpen,
   onComments,
   mobileLive,
+  // Where "View full board" goes. Null hides it — on the board page itself
+  // the button would point at the page you are already reading.
+  fullBoardPath = null,
 }) {
   const [gameCategory, setGameCategory] = useState(initialGameCategory)
   const [contentCategory, setContentCategory] = useState(initialContentCategory)
@@ -362,14 +365,16 @@ export function GameplayFeed({
                 {visibleItems.length} clip{visibleItems.length === 1 ? '' : 's'}
               </span>
             )}
-            <Link
-              className="gts-board-full"
-              to={sort === 'this-week' ? '/this-week' : '/all-time'}
-              onClick={() => track('gtstar_full_board_click', { sort })}
-            >
-              View full board
-              <ArrowRight aria-hidden="true" />
-            </Link>
+            {fullBoardPath && (
+              <Link
+                className="gts-board-full"
+                to={fullBoardPath}
+                onClick={() => track('gtstar_full_board_click', { sort })}
+              >
+                View full board
+                <ArrowRight aria-hidden="true" />
+              </Link>
+            )}
           </span>
         </header>
 

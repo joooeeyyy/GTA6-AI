@@ -78,6 +78,12 @@ export default function Home() {
   )
   const openGameplay = (gameplay) => navigate(`/play/${encodeURIComponent(gameplay.id)}`)
 
+  // /this-week and /all-time are the explicit board pages. On a non-Sunday
+  // the default sort is already this-week, so those routes rendered exactly
+  // the same view as "/" — which made "View full board" appear to do nothing.
+  // They now show the complete ranking rather than the top ten.
+  const onBoardPage = location.pathname === '/this-week' || location.pathname === '/all-time'
+
   return (
     <div className="site-shell">
       <main>
@@ -128,6 +134,7 @@ export default function Home() {
                 }
                 onOpen={openGameplay}
                 onComments={(gameplay) => navigate(`/play/${encodeURIComponent(gameplay.id)}?comments=1`)}
+                fullBoardPath={onBoardPage ? null : sort === 'this-week' ? '/this-week' : '/all-time'}
                 // The live rail is always empty here (clips are uploads, never
                 // streams), so the mobile slot it was built for shows the
                 // featured channels instead of nothing.
@@ -138,7 +145,14 @@ export default function Home() {
             )}
           </div>
           <div className="discover-sidebar">
-            <RankingsTable sort={sort} limit={10} showSponsorCut />
+            <RankingsTable
+              sort={sort}
+              limit={onBoardPage ? Infinity : 10}
+              showSponsorCut
+              // The board card below carries "View full board", so a second
+              // link to the same place in the same viewport is noise.
+              showLink={false}
+            />
             <FeaturedChannels limit={6} />
             {data?.recent?.length ? (
               <SideList title="Recently posted" items={data.recent} sort="recent" onOpen={openGameplay} />

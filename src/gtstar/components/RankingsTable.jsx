@@ -20,12 +20,14 @@ import { SPONSOR_NOTE } from '../config.js'
  * @param {'this-week'|'all-time'} [props.sort]
  * @param {number} [props.limit]
  * @param {boolean} [props.showSponsorCut]  name the top-10 reward and mark the line
+ * @param {boolean} [props.showLink]  the "Full board" link; off where a sibling already has one
  */
 export default function RankingsTable({
   highlightId,
   sort = 'this-week',
   limit = 8,
   showSponsorCut = false,
+  showLink = true,
 }) {
   const [rows, setRows] = useState(null)
 
@@ -50,7 +52,7 @@ export default function RankingsTable({
 
   // Always include the highlighted clip, even when it sits below the cut, so
   // a creator sharing a low-ranked clip still sees where it stands.
-  const shown = rows.slice(0, limit)
+  const shown = limit && Number.isFinite(limit) ? rows.slice(0, limit) : rows
   const highlighted = rows.find((row) => row.id === highlightId)
   const highlightBelowCut = highlighted && !shown.some((row) => row.id === highlightId)
 
@@ -82,7 +84,9 @@ export default function RankingsTable({
           <Trophy aria-hidden="true" />
           {sort === 'this-week' ? 'This week' : 'All time'} · ranked by upvotes
         </h2>
-        <Link to={sort === 'this-week' ? '/this-week' : '/all-time'}>Full board →</Link>
+        {showLink && (
+          <Link to={sort === 'this-week' ? '/this-week' : '/all-time'}>Full board →</Link>
+        )}
       </header>
 
       {showSponsorCut && (
