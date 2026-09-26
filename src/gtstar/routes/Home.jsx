@@ -78,11 +78,6 @@ export default function Home() {
   )
   const openGameplay = (gameplay) => navigate(`/play/${encodeURIComponent(gameplay.id)}`)
 
-  // /this-week and /all-time are the explicit board pages. On a non-Sunday
-  // the default sort is already this-week, so those routes rendered exactly
-  // the same view as "/" — which made "View full board" appear to do nothing.
-  // They now show the complete ranking rather than the top ten.
-  const onBoardPage = location.pathname === '/this-week' || location.pathname === '/all-time'
 
   return (
     <div className="site-shell">
@@ -134,7 +129,7 @@ export default function Home() {
                 }
                 onOpen={openGameplay}
                 onComments={(gameplay) => navigate(`/play/${encodeURIComponent(gameplay.id)}?comments=1`)}
-                fullBoardPath={onBoardPage ? null : sort === 'this-week' ? '/this-week' : '/all-time'}
+                fullBoardPath={sort === 'this-week' ? '/this-week' : '/all-time'}
                 // The live rail is always empty here (clips are uploads, never
                 // streams), so the mobile slot it was built for shows the
                 // featured channels instead of nothing.
@@ -145,9 +140,19 @@ export default function Home() {
             )}
           </div>
           <div className="discover-sidebar">
+            {/* Pinned to all-time, not the page's sort.
+                *
+                * "This week" only counts clips from the last seven days, and
+                * most of the board is older than that — so following the sort
+                * here left the rail showing two rows while six clips existed.
+                * The rail is meant to be the whole standing, so it lists every
+                * clip and says "All time" to match.
+                *
+                * The board card below still follows the tabs, so This week /
+                * All time keep working where a reader expects them to. */}
             <RankingsTable
-              sort={sort}
-              limit={onBoardPage ? Infinity : 10}
+              sort="all-time"
+              limit={Infinity}
               showSponsorCut
               // The board card below carries "View full board", so a second
               // link to the same place in the same viewport is noise.
