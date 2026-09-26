@@ -102,7 +102,7 @@ export default function Home() {
             </button>
           </div>
           <h1 className="discovery-heading">
-            Your best play deserves an <em>audience</em>.
+            Your best stream clips deserve an <em>audience</em>.
           </h1>
           <p className="discovery-copy">Post a clip. Get upvoted. Climb the board.</p>
           <GameplaySubmission onCreated={() => setRefreshKey((value) => value + 1)} />
