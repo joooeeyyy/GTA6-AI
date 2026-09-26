@@ -22,7 +22,8 @@ import SelectDropdown from './SelectDropdown.jsx'
 import GameplayVideo from './GameplayVideo.jsx'
 import { gameCategories } from '../domain/gameplay.js'
 import { isTiktokShortLink, platformOf } from '../data/clipsAdapter.js'
-import { shareClip, uploadAndShareClip, MAX_CLIP_BYTES } from '../../api/clips.js'
+import { shareClip, uploadAndShareClip, uploadPosterFrame, MAX_CLIP_BYTES } from '../../api/clips.js'
+import { extractPosterFrame } from '../utils/videoThumbnail.js'
 import { invalidateGameplays } from '../services/gameplayApi.js'
 import { useAuth } from '../../contexts/AuthContext.jsx'
 import { track } from '../../firebase.js'
@@ -121,8 +122,20 @@ export default function GameplaySubmission({ onCreated }) {
       title: title.trim() || undefined,
     }
     try {
+      // Grab a poster frame before the upload starts. A clip with no still
+      // shares to Facebook as the site's generic advert, which is the whole
+      // reason a shared link did not look like a video. Best-effort: if the
+      // browser will not decode the file, the clip still posts.
+      let thumbnailUrl
+      if (videoFile) {
+        setStatus('Grabbing a thumbnail…')
+        const poster = await extractPosterFrame(videoFile)
+        if (poster) thumbnailUrl = (await uploadPosterFrame(poster.blob)) || undefined
+        setStatus(undefined)
+      }
+
       const created = videoFile
-        ? await uploadAndShareClip({ file: videoFile, ...identity })
+        ? await uploadAndShareClip({ file: videoFile, thumbnailUrl, ...identity })
         : await shareClip({ videoUrl: trimmed, ...identity })
       if (!created) throw new Error('Could not post that clip. Try again.')
 

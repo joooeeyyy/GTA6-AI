@@ -39,6 +39,7 @@ export async function shareClip({
   title,
   caption,
   twitchUrl,
+  thumbnailUrl,
   userId,
   username,
   userProfileImageUrl,
@@ -52,6 +53,7 @@ export async function shareClip({
         title,
         caption,
         twitchUrl,
+        thumbnailUrl,
         userId,
         username,
         userProfileImageUrl,
@@ -84,6 +86,7 @@ export function uploadAndShareClip({
   title,
   caption,
   twitchUrl,
+  thumbnailUrl,
   userId,
   username,
   userProfileImageUrl,
@@ -102,6 +105,7 @@ export function uploadAndShareClip({
     title,
     caption,
     twitchUrl,
+    thumbnailUrl,
     userId,
     username,
     userProfileImageUrl,
@@ -281,6 +285,46 @@ export async function addComment(id, { text, userId, username, userProfileImageU
     return await res.json()
   } catch (err) {
     console.warn('[gta6] add comment failed:', err.message)
+    return null
+  }
+}
+
+/**
+ * Put a poster frame in storage and return a URL a crawler can fetch.
+ *
+ * The backend's upload endpoint will not take this: it rejects anything whose
+ * content type is not video/*, and stores what it accepts under a .mp4 key
+ * with a video/mp4 content type — a JPEG served as video/mp4 is no use as an
+ * og:image. So the poster goes straight to Firebase Storage, the same bucket
+ * the clips themselves live in, exactly as the admin map editor already
+ * uploads marker images.
+ *
+ * getDownloadURL hands back a tokenised URL that is readable without
+ * credentials, which is the requirement here: Facebook's crawler is
+ * unauthenticated.
+ *
+ * Returns null rather than throwing on any failure — storage rules may refuse
+ * an unauthenticated writer, and a missing poster must not stop a clip from
+ * being posted.
+ *
+ * @param {Blob} blob a JPEG from extractPosterFrame
+ * @returns {Promise<string | null>}
+ */
+export async function uploadPosterFrame(blob) {
+  if (!blob) return null
+  try {
+    const [{ storage }, { ref, uploadBytes, getDownloadURL }] = await Promise.all([
+      import('../firebase.js'),
+      import('firebase/storage'),
+    ])
+    const name = `gta6/clip-posters/${Date.now()}-${Math.random().toString(36).slice(2, 10)}.jpg`
+    const target = ref(storage, name)
+    // contentType explicitly: without it the SDK guesses from the (absent)
+    // filename on a Blob and Facebook then refuses the image.
+    await uploadBytes(target, blob, { contentType: 'image/jpeg' })
+    return await getDownloadURL(target)
+  } catch (err) {
+    console.warn('[gta6] poster upload failed:', err?.message)
     return null
   }
 }

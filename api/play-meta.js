@@ -71,6 +71,112 @@ async function tiktokStill(url) {
     return null
   }
 }
+
+/**
+ * Upgrade a derived YouTube still from hqdefault to maxresdefault.
+ *
+ * hqdefault is 480x360. Facebook wants at least 1200x630 for a full-width
+ * card and gives anything smaller a thumbnail-beside-the-text treatment,
+ * which is a materially worse click target — the whole reason for wanting a
+ * good preview. maxresdefault is 1280x720 but only exists for videos
+ * uploaded at that resolution, so it has to be probed rather than assumed.
+ *
+ * YouTube answers a missing size with a 404 on this host, but has also been
+ * known to return a tiny grey placeholder with a 200; the length check
+ * rejects that. HEAD, so nothing is downloaded.
+ */
+async function upgradeYoutubeStill(still) {
+  if (!/^https:\/\/img\.youtube\.com\/vi\//.test(still || '')) return null
+  const maxres = still.replace(/\/[a-z]+default\.jpg$/, '/maxresdefault.jpg')
+  if (maxres === still) return null
+  try {
+    const response = await fetch(maxres, { method: 'HEAD', signal: AbortSignal.timeout(1500) })
+    const bytes = Number(response.headers.get('content-length') || 0)
+    return response.ok && bytes > 2048 ? maxres : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Hosts we are willing to fetch a watch page from.
+ *
+ * This matters more than it looks. The URL comes from whoever posted the
+ * clip, and this function runs on our server — fetching it unrestricted is a
+ * server-side request forgery hole, letting a poster point us at a cloud
+ * metadata endpoint or something on a private network and read the result.
+ * An allowlist of the five platforms we support closes that: a URL we will
+ * not embed is also a URL we will not fetch.
+ */
+const SCRAPEABLE = new Set([
+  'youtube.com',
+  'youtu.be',
+  'twitch.tv',
+  'tiktok.com',
+  'kick.com',
+  'facebook.com',
+  'fb.watch',
+])
+
+function scrapeAllowed(url) {
+  try {
+    const parsed = new URL(url)
+    if (parsed.protocol !== 'https:') return false
+    const host = parsed.hostname.replace(/^www\./, '').toLowerCase()
+    return [...SCRAPEABLE].some((domain) => host === domain || host.endsWith('.' + domain))
+  } catch {
+    return false
+  }
+}
+
+/**
+ * The still a platform puts on its own watch page.
+ *
+ * This is how every other link preview on the internet gets a picture, and it
+ * needs no API key: fetch the page, read its og:image. It is the only keyless
+ * route to a Twitch VOD or clip still — those live behind the Helix API
+ * otherwise, and the URL-derived guess was producing Twitch's grey offline
+ * placeholder for every one of them.
+ *
+ * Reads at most 256KB and stops at </head>, because a watch page is large and
+ * the tags we want are near the top. Timed out and swallowed on failure: a
+ * crawler is waiting, so a slow platform costs the card its picture, never
+ * the page.
+ */
+async function sourcePageStill(url) {
+  if (!scrapeAllowed(url)) return null
+  try {
+    const response = await fetch(url, {
+      // Platforms serve the metadata-rich version of a page to crawlers, and
+      // a plain fetch often gets an app-shell with no tags at all.
+      headers: {
+        'user-agent': 'facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)',
+        accept: 'text/html',
+      },
+      redirect: 'follow',
+      signal: AbortSignal.timeout(3000),
+    })
+    if (!response.ok || !response.body) return null
+
+    const decoder = new TextDecoder()
+    let head = ''
+    for await (const chunk of response.body) {
+      head += decoder.decode(chunk, { stream: true })
+      if (head.length > 256 * 1024 || head.includes('</head>')) break
+    }
+
+    const match =
+      head.match(/<meta[^>]+property=["']og:image(?::secure_url)?["'][^>]+content=["']([^"']+)["']/i) ||
+      head.match(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image["']/i) ||
+      head.match(/<meta[^>]+name=["']twitter:image["'][^>]+content=["']([^"']+)["']/i)
+    const found = match?.[1]
+    // A relative or data: og:image is no use to a crawler on another domain.
+    return found && /^https:\/\//i.test(found) ? found : null
+  } catch {
+    /* Slow, blocked, geo-gated, or private. The caller falls back. */
+    return null
+  }
+}
 /** Absolute, because crawlers will not resolve a relative og:image. */
 function absolute(url, origin) {
   if (!url) return null
@@ -169,11 +275,23 @@ export default async function handler(req, res) {
       const creator = gameplay.creator?.displayName || 'a creator'
       // Null for anything we do not host, which is most of the board.
       const videoType = inlineVideoType(gameplay.sourceUrl)
-      // Derivable for YouTube and Twitch; for TikTok it costs one request,
-      // and only for TikTok clips. Everything else keeps the site poster.
+      // Cheapest trustworthy source first, network last.
+      //
+      //  1. A stored thumbnail. Uploads now extract a frame in the browser
+      //     and send one, so our own clips have a real still rather than the
+      //     site poster. thumbnailFor returns it untouched when present.
+      //  2. YouTube's predictable still path — free, instant, no request.
+      //     Upgraded to maxresdefault where that exists, because Facebook
+      //     only gives a full-width card to roughly 1200x630 or larger.
+      //  3. TikTok oEmbed, which also resolves its short links.
+      //  4. The watch page's own og:image. Covers Twitch VODs and clips,
+      //     Kick and Facebook, none of which can be derived from the URL.
+      const derived = thumbnailFor(gameplay)
       const still =
-        thumbnailFor(gameplay) ||
-        (gameplay.platform === 'tiktok' ? await tiktokStill(gameplay.sourceUrl) : null)
+        (derived && (await upgradeYoutubeStill(derived))) ||
+        derived ||
+        (gameplay.platform === 'tiktok' ? await tiktokStill(gameplay.sourceUrl) : null) ||
+        (await sourcePageStill(gameplay.sourceUrl))
       meta = {
         title: `${gameplay.title} — ${SITE}`,
         description:

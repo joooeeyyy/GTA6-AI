@@ -116,6 +116,38 @@ export function withPositions(gameplays) {
 }
 
 /**
+ * twitch.tv paths that are site routes, not channel names.
+ *
+ * Without this, thumbnailFor would read the first path segment of
+ * /videos/<id> as a channel and build a preview URL for a channel called
+ * "videos".
+ */
+const TWITCH_RESERVED_PATHS = new Set([
+  'videos',
+  'video',
+  'clips',
+  'directory',
+  'settings',
+  'subscriptions',
+  'following',
+  'downloads',
+  'friends',
+  'inventory',
+  'wallet',
+  'drops',
+  'turbo',
+  'prime',
+  'jobs',
+  'team',
+  'teams',
+  'products',
+  'popout',
+  'embed',
+  'p',
+  'u',
+])
+
+/**
  * A usable still for a clip.
  *
  * The clips API returns `thumbnailUrl: null` for essentially everything, so
@@ -140,9 +172,20 @@ export function thumbnailFor(gameplay) {
       return id ? `https://img.youtube.com/vi/${id}/hqdefault.jpg` : null
     }
     if (onDomain(host, 'twitch.tv')) {
-      const handle = parsed.pathname.split('/').filter(Boolean)[0]
-      return handle
-        ? `https://static-cdn.jtvnw.net/previews-ttv/live_user_${handle.toLowerCase()}-440x248.jpg`
+      const segments = parsed.pathname.split('/').filter(Boolean)
+      // Only a bare /<channel> names a channel, and only a channel has a
+      // preview we can build from the URL. /videos/<id> was being read as a
+      // channel called "videos", which produced a live_user_videos URL that
+      // resolves — to Twitch's generic grey offline placeholder, the same
+      // 4KB image it serves for any unknown name. So every Twitch VOD shared
+      // the one meaningless card. A VOD's real still exists only behind the
+      // Helix API or on the watch page itself, so those return null here and
+      // api/play-meta.js reads the page's own og:image instead.
+      // Only the main host: a lone segment on clips.twitch.tv is a clip slug.
+      const onChannelHost = host === 'twitch.tv' || host === 'm.twitch.tv'
+      const channel = onChannelHost && segments.length === 1 ? segments[0].toLowerCase() : null
+      return channel && !TWITCH_RESERVED_PATHS.has(channel)
+        ? `https://static-cdn.jtvnw.net/previews-ttv/live_user_${channel}-440x248.jpg`
         : null
     }
     // No TikTok branch, and there cannot be one: TikTok stills live behind
