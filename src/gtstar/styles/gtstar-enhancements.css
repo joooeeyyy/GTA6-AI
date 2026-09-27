@@ -3317,3 +3317,47 @@
   height: 15px;
   color: #5865f2;
 }
+
+/* ─── iOS focus zoom ────────────────────────────────────────────────────────
+ *
+ * Safari on iOS zooms the page in when a text field smaller than 16px takes
+ * focus, and it deliberately ignores user-scalable=no and maximum-scale for
+ * that — those were widely abused, so the accessibility override is not
+ * optional. The zoom then persists after the keyboard closes, leaving the
+ * layout wider than the screen and shifted sideways, which reads as the site
+ * having switched to its desktop view.
+ *
+ * Nothing else prevents it. Meta viewport cannot, and JS that swaps the meta
+ * tag on focus fights the browser and breaks pinch-zoom for everyone else.
+ * The only reliable fix is to not be under 16px on a touch screen.
+ *
+ * Scoped to coarse pointers so the desktop type scale is untouched: 16px in
+ * these fields on a mouse-driven layout would be oversized next to everything
+ * around them. */
+@media (pointer: coarse) {
+  .gtstar-app input[type='text'],
+  .gtstar-app input[type='url'],
+  .gtstar-app input[type='email'],
+  .gtstar-app input[type='password'],
+  .gtstar-app input[type='search'],
+  .gtstar-app textarea,
+  .gtstar-app select,
+  /* The ported rules set these by class and win on specificity, so the
+     comment field has to be named rather than caught by the element
+     selectors above. */
+  .gtstar-app .gameplay-comment-form input,
+  .gtstar-app .gts-play .gameplay-comment-form input,
+  .gtstar-app .video-url-field input,
+  .gtstar-app .gts-title-input {
+    /* 16px exactly: the threshold, not a size chosen for looks. Anything
+       above it also works, anything below it zooms. */
+    font-size: 16px;
+  }
+}
+
+/* The verify button could not shrink, so on a narrow phone the gate's two
+   actions were wider than the screen. Wrapping is what the flex container was
+   already set up for; nowrap was defeating it. */
+.gtstar-app .gts-comment-gate-verify {
+  white-space: normal;
+}
