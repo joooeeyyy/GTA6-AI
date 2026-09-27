@@ -3410,3 +3410,80 @@
 .gtstar-app .gameplay-comments {
   overflow-wrap: anywhere;
 }
+
+/* ─── Design tokens, reachable from portals ─────────────────────────────────
+ *
+ * The tokens are declared on .gtstar-app, which was right when everything
+ * lived inside it. The account sheet, the welcome dialog and the select
+ * dropdowns all createPortal to document.body, so .gtstar-app is not an
+ * ancestor and every var() in their styles resolves to nothing.
+ *
+ * That is not a cosmetic degradation. An invalid var() makes the whole
+ * declaration invalid at computed-value time, so
+ *
+ *   border: 1px solid var(--line)
+ *
+ * did not fall back to a default border — it dropped the border completely.
+ * The sign-in and create-account fields were a white box on a white sheet
+ * with no edge, which is why they looked transparent until focus put a
+ * literal-coloured ring on them.
+ *
+ * Repeating the tokens on :root fixes every portal at once. Safe for the map
+ * app, which shares this document: custom properties do nothing until
+ * something reads them, and nothing outside GTstar reads these names. The
+ * .gtstar-app copies stay, so its own cascade is unchanged. */
+:root {
+  --ink: #151515;
+  --muted: #858585;
+  --paper: #fcfbfa;
+  --line: #e8e5e3;
+  --primary: #fe2c55;
+  --primary-rgb: 254, 44, 85;
+  --primary-shadow: #c51d40;
+  --primary-soft: #fff0f3;
+  --secondary: #fea501;
+}
+
+/* ─── Account dialog fields ─────────────────────────────────────────────────
+ *
+ * Restoring the border makes them visible; these make them obviously
+ * enterable. A faint fill reads as "type here" before the label is even
+ * read, which a white-on-white box never did, and it survives the sheet
+ * changing colour behind it. */
+.submission-sheet .video-step-form > input,
+.submission-sheet .video-step-form > select {
+  border: 1px solid #ddd9d6;
+  background: #fafafa;
+  color: #151515;
+  font-size: 15px;
+  /* An inset top edge, so the field reads as a well rather than a card. */
+  box-shadow: inset 0 1px 2px rgba(21, 21, 21, 0.045);
+  transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+}
+
+.submission-sheet .video-step-form > input::placeholder {
+  color: #9a9a9a;
+}
+
+.submission-sheet .video-step-form > input:hover,
+.submission-sheet .video-step-form > select:hover {
+  border-color: #c9c4c0;
+}
+
+/* Focus now has somewhere to travel from, so it can be a clear promotion
+   rather than the first time the field appears at all. */
+.submission-sheet .video-step-form > input:focus,
+.submission-sheet .video-step-form > select:focus {
+  border-color: #fe2c55;
+  background: #fff;
+  box-shadow: 0 0 0 3px rgba(254, 44, 85, 0.14);
+  outline: none;
+}
+
+/* The labels were #666 on a white sheet at 12px, which is quiet for the only
+   text telling you what the field wants. */
+.submission-sheet .video-step-form > label {
+  color: #3d3d3d;
+  font-size: 12.5px;
+  font-weight: 700;
+}
