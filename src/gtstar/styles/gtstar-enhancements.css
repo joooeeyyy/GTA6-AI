@@ -3185,3 +3185,48 @@
   font-style: normal;
   font-weight: 700;
 }
+
+/* Stands in for the back arrow when the thread is permanently open: a live dot
+   where the control would be, so the header keeps its three-column rhythm
+   instead of the channel name sliding left. */
+.gtstar-app .gts-thread-live {
+  display: block;
+  justify-self: center;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #23a55a;
+  box-shadow: 0 0 0 3px rgba(35, 165, 90, 0.18);
+}
+
+/* The always-open thread sits inside the card, so it drops its own border and
+   leans on the card's instead — two nested rounded boxes read as a mistake. */
+.gtstar-app .gts-discord .gts-thread {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.gtstar-app .gts-discord .gts-thread-scroll {
+  max-height: 208px;
+  padding: 8px 9px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+}
+
+/* Tighter in the sidebar, where the card shares width with the board. */
+.gtstar-app .gts-discord.is-compact .gts-thread-scroll {
+  max-height: 168px;
+}
+
+/* A heading for the list under the thread, so it reads as "the rest of the
+   server" rather than as more of the conversation above it. */
+.gtstar-app .gts-discord-more {
+  margin: 0;
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}

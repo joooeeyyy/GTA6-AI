@@ -57,8 +57,10 @@ export default function DiscordPanel({ placement = 'landing', compact = false })
   const { userId } = useAuth()
   const [snapshot, setSnapshot] = useState(null)
   const [status, setStatus] = useState({ joined: false })
-  // Which channel is expanded into a reading pane, if any. Null is the
-  // channel list.
+  // Which channel is being read. Never null once channels load: the card
+  // always has a live conversation on it, with the remaining channels listed
+  // underneath. An empty panel asking people to imagine the server was doing
+  // far less work than showing them it.
   const [activeChannel, setActiveChannel] = useState(null)
 
   useEffect(() => {
@@ -104,6 +106,19 @@ export default function DiscordPanel({ placement = 'landing', compact = false })
   const channels = snapshot?.channels || []
   const showCounts = Boolean(snapshot?.countsAvailable)
 
+  // Open general as soon as the channels arrive, so the card lands with a real
+  // conversation on it rather than a list to click. Falls back to the first
+  // published channel, because a server need not have a "general".
+  useEffect(() => {
+    if (activeChannel || channels.length === 0) return
+    const general = channels.find((channel) => String(channel.name).toLowerCase() === 'general')
+    setActiveChannel(general || channels[0])
+  }, [channels, activeChannel])
+
+  // Everything except the one being read. Listing the open channel again below
+  // its own thread would just be a row that does nothing.
+  const otherChannels = channels.filter((channel) => channel.id !== activeChannel?.id)
+
   // The invite from config, not from the payload: the backend reports whether
   // it is valid, but the link the buttons use is the one the site is built
   // with, so the two can never diverge.
@@ -148,31 +163,27 @@ export default function DiscordPanel({ placement = 'landing', compact = false })
         ) : null}
       </header>
 
-      {/* A channel is open: the conversation replaces the list, and the thread
-          carries its own way back and its own call to action. */}
+      {/* The live conversation, always on. No back button: there is nothing
+          behind it to go back to, and the other channels are listed below. */}
       {activeChannel && (
         <DiscordThread
           channel={activeChannel}
           guildId={guild.id}
           joined={Boolean(status.joined)}
-          onBack={() => setActiveChannel(null)}
         />
       )}
 
-      {/* The real pull: what is in there. Names alone are persuasive; names
-          with activity are more so. */}
-      {!activeChannel && channels.length > 0 && (
+      {/* The rest of the server, under the open thread. Switching is one tap,
+          and whichever channel you leave reappears in this list. */}
+      {otherChannels.length > 0 && <p className="gts-discord-more">More channels</p>}
+
+      {otherChannels.length > 0 && (
         <ul className="gts-discord-channels">
-          {channels.slice(0, compact ? 4 : 8).map((channel) => {
+          {otherChannels.slice(0, compact ? 4 : 8).map((channel) => {
             const kind = channelKind(channel.type)
             const count = channel.messageCount
             return (
               <li key={channel.id}>
-                {/* Rows open the channel itself, in Discord's web app, for
-                    anyone we know is a member. For everyone else the same
-                    click has to be the invite: a channel deep link shown to a
-                    non-member just lands them on "no access", which is a worse
-                    outcome than the join screen they actually need. */}
                 <button
                   type="button"
                   className="gts-discord-channel"
@@ -206,7 +217,7 @@ export default function DiscordPanel({ placement = 'landing', compact = false })
         </ul>
       )}
 
-      {!activeChannel && showCounts && channels.length > 0 && (
+      {showCounts && otherChannels.length > 0 && (
         <p className="gts-discord-approx">
           Message counts are approximate. Tap a channel to read it.
         </p>
@@ -216,7 +227,7 @@ export default function DiscordPanel({ placement = 'landing', compact = false })
           names the channel it opens into — one real channel beats a panel that
           mentions none. Shown without a count, because there is no way to
           count it either. */}
-      {!activeChannel && channels.length === 0 && guild.inviteChannel?.name && (
+      {channels.length === 0 && guild.inviteChannel?.name && (
         <ul className="gts-discord-channels">
           <li>
             <span className="gts-discord-channel">
@@ -230,7 +241,7 @@ export default function DiscordPanel({ placement = 'landing', compact = false })
 
       {/* No channels to show at all: say what joining gets you instead of
           leaving a gap where the list would be. */}
-      {!activeChannel && channels.length === 0 && (
+      {channels.length === 0 && (
         <ul className="gts-discord-reasons">
           <li>Talk to the streamers whose clips are on the board</li>
           <li>Get your clip watched before it hits the board</li>
@@ -238,13 +249,11 @@ export default function DiscordPanel({ placement = 'landing', compact = false })
         </ul>
       )}
 
-      {!activeChannel && (
-        <button type="button" className="button-3d gts-discord-cta" onClick={open} disabled={!invite}>
-          <FaDiscord aria-hidden="true" />
-          {status.joined ? 'Open Discord' : 'Join the Discord to talk to streamers'}
-          <ArrowRight aria-hidden="true" />
-        </button>
-      )}
+      <button type="button" className="button-3d gts-discord-cta" onClick={open} disabled={!invite}>
+        <FaDiscord aria-hidden="true" />
+        {status.joined ? 'Open Discord' : 'Join the Discord to talk to streamers'}
+        <ArrowRight aria-hidden="true" />
+      </button>
 
       {/* Only shown when the link genuinely cannot work, so a visitor is not
           left pressing a dead button and blaming the site. */}

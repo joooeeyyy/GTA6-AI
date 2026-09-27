@@ -66,9 +66,16 @@ export default function DiscordThread({ channel, guildId, joined, onBack }) {
   return (
     <div className="gts-thread">
       <header className="gts-thread-head">
-        <button type="button" className="gts-thread-back" onClick={onBack} aria-label="Back to channels">
-          <ArrowLeft aria-hidden="true" />
-        </button>
+        {/* Only when there is somewhere to go back to. The panel keeps a
+            thread open permanently, so it passes no onBack and the arrow would
+            be a control that does nothing. */}
+        {onBack ? (
+          <button type="button" className="gts-thread-back" onClick={onBack} aria-label="Back to channels">
+            <ArrowLeft aria-hidden="true" />
+          </button>
+        ) : (
+          <span className="gts-thread-live" aria-hidden="true" />
+        )}
         <strong># {channel.name}</strong>
         <a
           className="gts-thread-open"
