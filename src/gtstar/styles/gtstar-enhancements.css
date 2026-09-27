@@ -3361,3 +3361,43 @@
 .gtstar-app .gts-comment-gate-verify {
   white-space: normal;
 }
+
+/* ─── Clip page: nothing may exceed the viewport ────────────────────────────
+ *
+ * Tapping a comment button navigated here and the page arrived wider than the
+ * screen, so the browser zoomed out to fit and the desktop breakpoints took
+ * over — which reads as the site switching to its desktop layout.
+ *
+ * The cause is structural rather than any single element. .gts-play is a grid,
+ * and a grid item's min-width defaults to auto, meaning it refuses to shrink
+ * below its own min-content width. One child with a wide minimum — a media
+ * element falling back to an intrinsic size, an unbroken string, a row that
+ * cannot wrap — widens the column, and the column widens the page.
+ *
+ * min-width: 0 is the fix rather than a workaround: this is a single-column
+ * layout whose column must track the container, never its contents. */
+.gtstar-app .gts-play > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* The portrait override set width and height both to auto alongside an
+   aspect-ratio. With no definite dimension to resolve against, a replaced
+   element falls back to its intrinsic size — 300px for an iframe — and the
+   aspect ratio then derives the other side from that rather than from the
+   space available. Giving height the definite value and letting width follow
+   keeps it inside the frame at every viewport. */
+.gtstar-app .gts-play-media:has(iframe[src*="tiktok"]) .gameplay-viewer-video {
+  width: auto;
+  max-width: 100%;
+  height: min(70vh, 560px);
+  max-height: 70vh;
+}
+
+/* Long words and pasted links in a comment or a clip title must wrap rather
+   than set a minimum width for the whole page. */
+.gtstar-app .gts-play-header h1,
+.gtstar-app .gameplay-comment-text,
+.gtstar-app .gameplay-comments {
+  overflow-wrap: anywhere;
+}
