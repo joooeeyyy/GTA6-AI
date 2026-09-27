@@ -3,11 +3,19 @@
 // Fires when the newest message in the watched channel is one this device has
 // not seen before, and opens that channel's thread when tapped.
 //
-// How "not seen before" is decided: the backend puts the newest message's id
-// on the snapshot the panel already fetches, and the last id acknowledged here
-// is kept in localStorage. Comparing ids rather than timestamps matters —
-// clocks disagree, and a timestamp comparison shows the same message again to
-// anyone whose device is running slow.
+// Every channel, not one. The backend puts the newest message from each
+// published channel on the snapshot the panel already fetches, so a busy
+// #gta-clips is announced even when #general is quiet.
+//
+// How "not seen before" is decided: Discord ids are snowflakes, which increase
+// with time, so the single highest id this device has acknowledged answers
+// "what has appeared since?" for every channel at once. One number in
+// localStorage, no per-channel bookkeeping, and no clock comparison — a
+// timestamp check would re-announce the same message to anyone whose device
+// runs slow.
+//
+// Compared with BigInt because snowflakes are 64-bit: Number loses precision
+// above 2^53 and would eventually treat two different ids as equal.
 //
 // Per device, not per account, because it should work for a visitor who has
 // never signed in. That is the audience the notification is for.
@@ -47,8 +55,30 @@ function remember(id) {
   }
 }
 
+/** Newer than what we have acknowledged? Snowflakes, so compared as BigInt. */
+function isNewer(id, seen) {
+  try {
+    return BigInt(id) > BigInt(seen)
+  } catch {
+    // Unparseable id: treat as not new rather than announcing noise.
+    return false
+  }
+}
+
+/** The highest of a set of snowflakes, as a string. */
+function highest(ids) {
+  return ids.reduce((best, id) => {
+    try {
+      return BigInt(id) > BigInt(best) ? id : best
+    } catch {
+      return best
+    }
+  }, ids[0])
+}
+
 export default function DiscordNewMessage() {
   const [message, setMessage] = useState(null)
+  const [alsoCount, setAlsoCount] = useState(0)
   const [leaving, setLeaving] = useState(false)
 
   useEffect(() => {
@@ -56,19 +86,27 @@ export default function DiscordNewMessage() {
     const timer = window.setTimeout(() => {
       fetchDiscordChannels().then((data) => {
         if (!active) return
-        const latest = data?.latestMessage
-        if (!latest?.id) return
+        const all = (data?.latestMessages || []).filter((row) => row?.id)
+        if (!all.length) return
 
         const seen = lastSeen()
-        // First visit: record where the conversation is and say nothing.
+        // First visit: record where every channel stands and say nothing.
         if (!seen) {
-          remember(latest.id)
+          remember(highest(all.map((row) => row.id)))
           return
         }
-        if (seen === latest.id) return
 
-        setMessage(latest)
-        track('gtstar_discord_new_message_shown', { channel: latest.channelName })
+        // Backend sends these newest-first, so the head is the one to show and
+        // the rest are the "+N more" behind it.
+        const fresh = all.filter((row) => isNewer(row.id, seen))
+        if (!fresh.length) return
+
+        setMessage(fresh[0])
+        setAlsoCount(fresh.length - 1)
+        track('gtstar_discord_new_message_shown', {
+          channel: fresh[0].channelName,
+          channels: fresh.length,
+        })
       })
     }, DELAY_MS)
 
@@ -87,6 +125,12 @@ export default function DiscordNewMessage() {
   function dismiss(how) {
     // Acknowledged either way: a toast that was dismissed has been seen, and
     // showing the same message again on the next load would be nagging.
+    //
+    // Storing the shown id clears the "+N more" channels too, because the list
+    // arrives newest-first — every other unseen message has a lower snowflake.
+    // That is the intended behaviour: the toast said there was more, so
+    // dismissing it acknowledges all of it rather than queueing a second toast
+    // about older messages on the next page load.
     if (message?.id) remember(message.id)
     setLeaving(true)
     window.setTimeout(() => setMessage(null), 260)
@@ -116,7 +160,15 @@ export default function DiscordNewMessage() {
         </span>
         <span className="gts-dm-copy">
           <strong>
-            New message in #{message.channelName}
+            New in #{message.channelName}
+            {/* Other channels also have unseen messages. Counted rather than
+                listed: the toast is one line, and the tap goes to the newest. */}
+            {alsoCount > 0 && (
+              <em>
+                {' '}
+                +{alsoCount} more channel{alsoCount === 1 ? '' : 's'}
+              </em>
+            )}
           </strong>
           <small>
             {message.author}: {message.content}

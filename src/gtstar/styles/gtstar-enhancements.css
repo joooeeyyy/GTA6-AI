@@ -3177,3 +3177,11 @@
     animation: none;
   }
 }
+
+/* "+2 more channels" beside the channel name in the new-message toast. */
+.gts-dm-copy strong em {
+  color: #5865f2;
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 700;
+}
