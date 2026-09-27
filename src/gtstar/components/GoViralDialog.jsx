@@ -11,17 +11,58 @@ import { Upload, X } from 'lucide-react'
 import { COMMUNITY_SIZE_LABEL } from '../config.js'
 import { track } from '../../firebase.js'
 
+/** How long it sits there before retiring itself. */
+const AUTO_DISMISS_MS = 5000
+
 export default function GoViralDialog({ open, onClose }) {
   const cardRef = useRef(null)
+  const timer = useRef(null)
+
+  // onClose is an inline arrow at the call site, so its identity changes on
+  // every parent render. Held in a ref and kept out of the effect's deps:
+  // otherwise any re-render during those five seconds would tear the timer
+  // down and start it again, and a dialog that never quite times out is worse
+  // than one with no timer at all.
+  const close = useRef(onClose)
+  close.current = onClose
 
   useEffect(() => {
     if (!open) return undefined
     track('gtstar_goviral_shown')
     cardRef.current?.focus()
-    const onKey = (event) => event.key === 'Escape' && onClose('escape')
+    const onKey = (event) => event.key === 'Escape' && close.current('escape')
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [open, onClose])
+
+    // Closes itself after five seconds, so the board is never more than a
+    // moment away for someone who did not come here to read a dialog.
+    timer.current = window.setTimeout(() => {
+      timer.current = null
+      track('gtstar_goviral_auto_dismissed')
+      close.current('timeout')
+    }, AUTO_DISMISS_MS)
+
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      if (timer.current) window.clearTimeout(timer.current)
+    }
+  }, [open])
+
+  /**
+   * Stop the clock once someone engages with the dialog.
+   *
+   * Without this, the five-second timer can close the card while a cursor is
+   * travelling towards Upload — the target disappears mid-click and the click
+   * lands on the page behind it. Anyone who has moved onto the card or tabbed
+   * into it has shown they are reading, so the countdown is cancelled outright
+   * rather than paused: if they are interested, the dialog should wait for
+   * them, not resume its exit the moment they pause.
+   */
+  const cancelAutoDismiss = () => {
+    if (!timer.current) return
+    window.clearTimeout(timer.current)
+    timer.current = null
+    track('gtstar_goviral_auto_dismiss_cancelled')
+  }
 
   if (!open) return null
 
@@ -54,6 +95,12 @@ export default function GoViralDialog({ open, onClose }) {
         aria-modal="true"
         aria-labelledby="goviral-title"
         onMouseDown={(event) => event.stopPropagation()}
+        // Engaging with the card stops it closing under the reader. Pointer
+        // and focus are both covered so this works for a mouse, a tap and a
+        // keyboard alike.
+        onPointerEnter={cancelAutoDismiss}
+        onPointerDown={cancelAutoDismiss}
+        onFocus={cancelAutoDismiss}
       >
         <button className="close-button" type="button" aria-label="Close" onClick={() => onClose('close')}>
           <X aria-hidden="true" />
