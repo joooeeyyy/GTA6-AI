@@ -3335,22 +3335,31 @@
  * these fields on a mouse-driven layout would be oversized next to everything
  * around them. */
 @media (pointer: coarse) {
-  .gtstar-app input[type='text'],
-  .gtstar-app input[type='url'],
-  .gtstar-app input[type='email'],
-  .gtstar-app input[type='password'],
-  .gtstar-app input[type='search'],
-  .gtstar-app textarea,
-  .gtstar-app select,
-  /* The ported rules set these by class and win on specificity, so the
-     comment field has to be named rather than caught by the element
-     selectors above. */
-  .gtstar-app .gameplay-comment-form input,
+  /* Unscoped on purpose. .gtstar-app sits inside #root, but the account
+     sheet, the welcome dialog and the dropdowns all portal to document.body,
+     so a rule scoped to .gtstar-app never reaches the email and password
+     fields people actually reported this on. The 16px floor is a platform
+     constraint rather than a design choice, so it belongs at the root. */
+  input[type="text"],
+  input[type="url"],
+  input[type="email"],
+  input[type="password"],
+  input[type="search"],
+  input[type="tel"],
+  input[type="number"],
+  input:not([type]),
+  textarea,
+  select,
+  /* The ported rules set several of these by class and win on specificity,
+     so the affected fields are named as well. */
+  .gameplay-comment-form input,
   .gtstar-app .gts-play .gameplay-comment-form input,
-  .gtstar-app .video-url-field input,
-  .gtstar-app .gts-title-input {
-    /* 16px exactly: the threshold, not a size chosen for looks. Anything
-       above it also works, anything below it zooms. */
+  .video-url-field input,
+  .gts-title-input,
+  .modal-backdrop input,
+  .submission-sheet input {
+    /* 16px exactly: the threshold, not a size picked for looks. Anything at
+       or above it is left alone by Safari; anything below it zooms. */
     font-size: 16px;
   }
 }
