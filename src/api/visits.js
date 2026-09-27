@@ -22,14 +22,22 @@ function alreadyReported(page) {
 }
 
 /**
- * Count a view of `page` ("home" | "clips" | "admin"). Fire-and-forget: failures
- * are swallowed, because analytics must never break the page it's measuring.
+ * Count a view of `page` ("home" | "play" | "clips" | "admin"). Fire-and-forget:
+ * failures are swallowed, because analytics must never break the page it's
+ * measuring.
  *
- * @param {string} page
- * @param {{ force?: boolean }} [opts] force skips the once-per-session guard
+ * `key` separates what gets deduplicated from what gets reported, which matters
+ * for clip pages: they all report as "play" so the rollup stays a handful of
+ * buckets rather than one per clip, but each clip needs to count once. Keying
+ * on the path gives both — three different clips are three views, and a
+ * back-and-forth between two of them is still two.
+ *
+ * @param {string} page the bucket the backend rolls this into
+ * @param {{ force?: boolean, key?: string }} [opts] force skips the
+ *        once-per-session guard; key overrides what that guard remembers
  */
-export function recordVisit(page, { force = false } = {}) {
-  if (!force && alreadyReported(page)) return
+export function recordVisit(page, { force = false, key = page } = {}) {
+  if (!force && alreadyReported(key)) return
   try {
     fetch(API.gta6.visits, {
       method: 'POST',

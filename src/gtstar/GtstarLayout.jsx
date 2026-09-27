@@ -11,7 +11,7 @@
 //     page. The `gtstar-scroll` class on <html> releases it, and the effect
 //     removes it again on the way out so returning to /map still behaves.
 import { useCallback, useEffect, useState } from 'react'
-import { Outlet, ScrollRestoration, useSearchParams } from 'react-router-dom'
+import { Outlet, ScrollRestoration, useLocation, useSearchParams } from 'react-router-dom'
 import SiteHeader from './components/SiteHeader.jsx'
 import SiteFooter from './components/SiteFooter.jsx'
 import IntroSplash from './components/IntroSplash.jsx'
@@ -19,6 +19,7 @@ import GoViralDialog from './components/GoViralDialog.jsx'
 import NotificationAlert from './components/NotificationAlert.jsx'
 import DiscordNewMessage from './components/DiscordNewMessage.jsx'
 import DiscordInviteToast from './components/DiscordInviteToast.jsx'
+import { recordVisit } from '../api/visits.js'
 import { isShareArrival } from './utils/shareArrival.js'
 import './styles/gtstar.css'
 // After the port, so the hero overrides in here win the cascade.
@@ -66,6 +67,30 @@ export default function GtstarLayout() {
     document.documentElement.classList.add('gtstar-scroll')
     return () => document.documentElement.classList.remove('gtstar-scroll')
   }, [])
+
+  // Traffic, per navigation rather than per document load.
+  //
+  // This is a single-page app, so the only visit main.jsx could see was the
+  // one the browser fetched. Everything after that — a clip opened from the
+  // board, the comment button, a board switch — was invisible, and a shared
+  // clip link arriving from Facebook was filed as a landing view because the
+  // boot-time guess mapped anything unrecognised to "home". Share links were
+  // therefore unmeasurable, which is a poor state for the thing the sharing
+  // work was for.
+  //
+  // Reported coarsely on purpose: every clip is "play", not "play/<id>", so
+  // the admin rollup stays a few readable buckets. The path is the dedupe key,
+  // so three different clips still count as three views while a back-and-forth
+  // between two of them counts each once.
+  const { pathname } = useLocation()
+  useEffect(() => {
+    const page = pathname.startsWith('/play/')
+      ? 'play'
+      : pathname === '/how-it-works'
+        ? 'how-it-works'
+        : 'home'
+    recordVisit(page, { key: pathname })
+  }, [pathname])
 
   return (
     <div className="gtstar-app app-layout">

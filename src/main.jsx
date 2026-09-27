@@ -45,10 +45,18 @@ const router = createBrowserRouter([
   { path: '*', element: <GtstarHome /> },
 ])
 
-// Report the landing view for the admin traffic panel. Module scope, so it fires
-// once per page load rather than on every StrictMode double-render.
+// Report the view for the admin traffic panel. Module scope, so it fires once
+// per page load rather than on every StrictMode double-render.
+//
+// Only the routes that render outside GtstarLayout are reported here. This
+// used to report every path, mapping anything that was not /map or /admin to
+// "home" — so a clip link arriving from a share was counted as a landing view,
+// and in-app navigation to a clip was not counted at all. The layout reports
+// its own routes now, on every navigation rather than only the first document
+// load, which is the only way shared links show up as traffic.
 const path = window.location.pathname.replace(/\/+$/, '')
-recordVisit(path === '/admin' ? 'admin' : path === '/map' ? 'map' : 'home')
+if (path === '/admin') recordVisit('admin')
+else if (path === '/map') recordVisit('map')
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
