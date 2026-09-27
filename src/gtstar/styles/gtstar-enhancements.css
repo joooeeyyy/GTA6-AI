@@ -2857,3 +2857,26 @@
 .gtstar-app .gts-comment-gate-verify {
   white-space: nowrap;
 }
+
+/* Channel rows are links now, so they need to look pressable without turning
+   the list into a wall of blue. Underline on hover only. */
+.gtstar-app a.gts-discord-channel {
+  text-decoration: none;
+}
+
+.gtstar-app a.gts-discord-channel:hover,
+.gtstar-app a.gts-discord-channel:focus-visible {
+  color: #4752c4;
+  text-decoration: underline;
+}
+
+.gtstar-app a.gts-discord-channel:hover svg,
+.gtstar-app a.gts-discord-channel:focus-visible svg {
+  color: #5865f2;
+}
+
+/* The whole row reads as one target on hover, since the name is the only part
+   that is actually clickable. */
+.gtstar-app .gts-discord-channels li:hover {
+  background: var(--primary-soft);
+}

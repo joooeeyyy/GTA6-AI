@@ -98,6 +98,17 @@ export default function DiscordPanel({ placement = 'landing', compact = false })
     if (invite) window.open(invite, '_blank', 'noopener,noreferrer')
   }
 
+  /**
+   * Where a channel row goes.
+   *
+   * discord.com/channels/<guild>/<channel> opens that channel in Discord's web
+   * client — no app install, and it is the same URL the desktop client hands
+   * you. It only works for members, so a non-member gets the invite instead
+   * rather than a permission error.
+   */
+  const channelHref = (channel) =>
+    status.joined && guild.id ? `https://discord.com/channels/${guild.id}/${channel.id}` : invite
+
   return (
     <section className={`gts-discord ${compact ? 'is-compact' : ''}`} aria-label="GTstar Discord">
       <header className="gts-discord-head">
@@ -140,10 +151,28 @@ export default function DiscordPanel({ placement = 'landing', compact = false })
             const count = channel.messageCount
             return (
               <li key={channel.id}>
-                <span className="gts-discord-channel">
+                {/* Rows open the channel itself, in Discord's web app, for
+                    anyone we know is a member. For everyone else the same
+                    click has to be the invite: a channel deep link shown to a
+                    non-member just lands them on "no access", which is a worse
+                    outcome than the join screen they actually need. */}
+                <a
+                  className="gts-discord-channel"
+                  href={channelHref(channel)}
+                  target="_blank"
+                  rel="noreferrer"
+                  onClick={() => {
+                    track('gtstar_discord_channel_click', {
+                      placement,
+                      channel: channel.name,
+                      member: status.joined,
+                    })
+                    if (!status.joined) void recordDiscordClick(userId, `${placement}-channel`)
+                  }}
+                >
                   <Hash aria-hidden="true" />
                   {channel.name}
-                </span>
+                </a>
                 {showCounts && typeof count === 'number' && count > 0 ? (
                   <span className="gts-discord-count">
                     <MessageSquare aria-hidden="true" />
