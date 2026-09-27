@@ -122,7 +122,14 @@ export default function NotificationAlert() {
 
   const dismiss = useCallback((how) => {
     setLeaving(true)
-    window.setTimeout(() => setOpen(false), 260)
+    window.setTimeout(() => {
+      setOpen(false)
+      // The Discord invite toast takes this slot next, and it needs to know
+      // when the slot is free rather than guessing. Announced instead of
+      // duplicating the timing, which differs between a first visit and a
+      // repeat and would drift the moment either number changed here.
+      window.dispatchEvent(new CustomEvent('gtstar:notif-alert-done'))
+    }, 260)
     track('gtstar_notif_alert_dismissed', { how })
   }, [])
 

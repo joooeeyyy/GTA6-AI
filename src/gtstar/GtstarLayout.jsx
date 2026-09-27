@@ -18,6 +18,7 @@ import IntroSplash from './components/IntroSplash.jsx'
 import GoViralDialog from './components/GoViralDialog.jsx'
 import NotificationAlert from './components/NotificationAlert.jsx'
 import DiscordNewMessage from './components/DiscordNewMessage.jsx'
+import DiscordInviteToast from './components/DiscordInviteToast.jsx'
 import { isShareArrival } from './utils/shareArrival.js'
 import './styles/gtstar.css'
 // After the port, so the hero overrides in here win the cascade.
@@ -81,6 +82,7 @@ export default function GtstarLayout() {
       <GoViralDialog open={viralOpen} onClose={() => setViralOpen(false)} />
       <NotificationAlert />
       <DiscordNewMessage />
+      <DiscordInviteToast />
     </div>
   )
 }

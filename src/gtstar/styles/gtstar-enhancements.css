@@ -3230,3 +3230,66 @@
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
+
+/* ─── Recurring Discord nudge ───────────────────────────────────────────────
+ *
+ * Same slot, same entrance and exit as the notification alert, so the two read
+ * as one system rather than as two competing widgets. Only the colour differs,
+ * and it is Discord's, which is the point: the blurple is doing the work of
+ * saying where this goes before the copy is read. */
+.gts-alert.gts-nudge {
+  border-color: rgba(255, 255, 255, 0.42);
+  background: linear-gradient(135deg, #5865f2 0%, #4752c4 100%);
+  /* The alert's hard shadow in a darker blurple, so the 3D edge survives on a
+     coloured card where #151515 would look like a printing error. */
+  box-shadow: 0 5px 0 #2f379c, 0 18px 40px rgba(71, 82, 196, 0.34);
+}
+
+.gts-alert.gts-nudge .gts-alert-main {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) 16px;
+  align-items: center;
+  gap: 10px;
+}
+
+.gts-nudge-mark {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  /* Lighter than the card rather than white: a white tile on blurple pulls
+     more attention than the words beside it. */
+  background: rgba(255, 255, 255, 0.18);
+  color: #fff;
+}
+
+.gts-nudge-mark svg {
+  width: 20px;
+  height: 20px;
+}
+
+.gts-alert.gts-nudge .gts-alert-copy strong {
+  color: #fff;
+  font-size: 13.5px;
+  font-weight: 800;
+}
+
+.gts-alert.gts-nudge .gts-alert-copy small {
+  color: rgba(255, 255, 255, 0.82);
+  font-size: 11.5px;
+}
+
+.gts-nudge-go {
+  width: 16px;
+  height: 16px;
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.gts-alert.gts-nudge .gts-alert-close {
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.gts-alert.gts-nudge .gts-alert-close:hover {
+  color: #fff;
+}
