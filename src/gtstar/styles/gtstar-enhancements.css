@@ -2880,3 +2880,300 @@
 .gtstar-app .gts-discord-channels li:hover {
   background: var(--primary-soft);
 }
+
+/* ─── Read-only channel thread ───────────────────────────────────────────────
+ *
+ * Styled as a chat, not as a list of quotes: avatars on the left, tight
+ * leading, alternating nothing. It has to look like the thing it mirrors or it
+ * reads as testimonials, which is exactly the wrong impression. */
+.gtstar-app .gts-thread {
+  display: grid;
+  gap: 9px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #fff;
+}
+
+.gtstar-app .gts-thread-head {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 7px;
+}
+
+.gtstar-app .gts-thread-head strong {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13.5px;
+  font-weight: 800;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.gtstar-app .gts-thread-back {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--ink);
+}
+
+.gtstar-app .gts-thread-back svg {
+  width: 14px;
+  height: 14px;
+}
+
+.gtstar-app .gts-thread-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #5865f2;
+  font-size: 11.5px;
+  font-weight: 800;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.gtstar-app .gts-thread-open svg {
+  width: 12px;
+  height: 12px;
+}
+
+/* Capped and scrollable: the thread is a preview inside a page, not the page.
+   overscroll-behavior stops a flick at the end scrolling the article behind. */
+.gtstar-app .gts-thread-scroll {
+  display: grid;
+  gap: 9px;
+  max-height: 260px;
+  padding-right: 3px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.gtstar-app .gts-thread-state {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  padding: 10px 2px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.gtstar-app .gts-thread-msg {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: 8px;
+}
+
+.gtstar-app .gts-thread-avatar {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  object-fit: cover;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.gtstar-app .gts-thread-body {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.gtstar-app .gts-thread-meta {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.gtstar-app .gts-thread-meta strong {
+  font-size: 12.5px;
+  font-weight: 800;
+}
+
+.gtstar-app .gts-thread-meta time {
+  color: var(--muted);
+  font-size: 10.5px;
+}
+
+.gtstar-app .gts-thread-body p {
+  margin: 0;
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.42;
+  /* Long unbroken strings and pasted links must not widen the panel. */
+  overflow-wrap: anywhere;
+}
+
+.gtstar-app .gts-thread-attach {
+  color: var(--muted);
+  font-size: 11px;
+  font-style: italic;
+}
+
+/* Where a composer would be. A link, not a disabled input: a field you cannot
+   type in invites the attempt, then refuses it. */
+.gtstar-app .gts-thread-compose {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) 17px;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 11px;
+  border: 1px dashed #c9c5f0;
+  border-radius: 11px;
+  background: #f6f5ff;
+  color: #4752c4;
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.gtstar-app .gts-thread-compose svg {
+  width: 100%;
+  height: auto;
+}
+
+.gtstar-app .gts-thread-compose:hover {
+  border-style: solid;
+  background: #eeecff;
+}
+
+/* Channel rows are buttons now. */
+.gtstar-app button.gts-discord-channel {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.gtstar-app button.gts-discord-channel:hover,
+.gtstar-app button.gts-discord-channel:focus-visible {
+  color: #4752c4;
+  text-decoration: underline;
+}
+
+/* ─── New-message toast ─────────────────────────────────────────────────────
+ *
+ * Bottom-left, so it does not collide with the notification alert top-right
+ * or the back-to-top button bottom-right. */
+.gtstar-app .gts-dm-toast,
+.gts-dm-toast {
+  position: fixed;
+  bottom: 18px;
+  left: 18px;
+  z-index: 70;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 28px;
+  align-items: center;
+  gap: 4px;
+  width: min(340px, calc(100vw - 36px));
+  padding: 8px 8px 8px 10px;
+  border: 1px solid #d8d5f5;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 14px 34px rgba(21, 21, 21, 0.18);
+  animation: gts-dm-in 0.42s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.gts-dm-toast.is-leaving {
+  animation: gts-dm-out 0.24s ease-in both;
+}
+
+@keyframes gts-dm-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes gts-dm-out {
+  to {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+}
+
+.gts-dm-main {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr);
+  align-items: center;
+  gap: 9px;
+  padding: 2px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.gts-dm-mark {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: #5865f2;
+  color: #fff;
+}
+
+.gts-dm-mark svg {
+  width: 19px;
+  height: 19px;
+}
+
+.gts-dm-copy {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.gts-dm-copy strong {
+  font-size: 12.5px;
+  font-weight: 800;
+}
+
+/* One line: the preview is a reason to tap, not the message itself. */
+.gts-dm-copy small {
+  overflow: hidden;
+  color: #858585;
+  font-size: 11.5px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.gts-dm-close {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #858585;
+}
+
+.gts-dm-close svg {
+  width: 15px;
+  height: 15px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gts-dm-toast,
+  .gts-dm-toast.is-leaving {
+    animation: none;
+  }
+}

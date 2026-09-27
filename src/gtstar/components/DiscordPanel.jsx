@@ -24,6 +24,7 @@
 import { useEffect, useState } from 'react'
 import { FaDiscord } from 'react-icons/fa6'
 import { ArrowRight, Check, Hash, MessageSquare, Users } from 'lucide-react'
+import DiscordThread from './DiscordThread.jsx'
 import { fetchDiscordChannels, fetchDiscordStatus, recordDiscordClick } from '../../api/discord.js'
 import { useAuth } from '../../contexts/AuthContext.jsx'
 import { DISCORD_INVITE } from '../../config/community.js'
@@ -56,6 +57,9 @@ export default function DiscordPanel({ placement = 'landing', compact = false })
   const { userId } = useAuth()
   const [snapshot, setSnapshot] = useState(null)
   const [status, setStatus] = useState({ joined: false })
+  // Which channel is expanded into a reading pane, if any. Null is the
+  // channel list.
+  const [activeChannel, setActiveChannel] = useState(null)
 
   useEffect(() => {
     let active = true
@@ -66,6 +70,19 @@ export default function DiscordPanel({ placement = 'landing', compact = false })
       active = false
     }
   }, [])
+
+  // The new-message toast asks for a channel by id, so the tap lands on the
+  // conversation rather than merely closing a box. Matched against the loaded
+  // channels so an id we do not publish cannot be opened this way either.
+  useEffect(() => {
+    const onRequest = (event) => {
+      const wanted = event?.detail?.channelId
+      const found = (snapshot?.channels || []).find((channel) => channel.id === wanted)
+      if (found) setActiveChannel(found)
+    }
+    window.addEventListener('gtstar:open-discord-channel', onRequest)
+    return () => window.removeEventListener('gtstar:open-discord-channel', onRequest)
+  }, [snapshot])
 
   useEffect(() => {
     if (!userId) {
@@ -97,17 +114,6 @@ export default function DiscordPanel({ placement = 'landing', compact = false })
     void recordDiscordClick(userId, placement)
     if (invite) window.open(invite, '_blank', 'noopener,noreferrer')
   }
-
-  /**
-   * Where a channel row goes.
-   *
-   * discord.com/channels/<guild>/<channel> opens that channel in Discord's web
-   * client — no app install, and it is the same URL the desktop client hands
-   * you. It only works for members, so a non-member gets the invite instead
-   * rather than a permission error.
-   */
-  const channelHref = (channel) =>
-    status.joined && guild.id ? `https://discord.com/channels/${guild.id}/${channel.id}` : invite
 
   return (
     <section className={`gts-discord ${compact ? 'is-compact' : ''}`} aria-label="GTstar Discord">
@@ -142,9 +148,20 @@ export default function DiscordPanel({ placement = 'landing', compact = false })
         ) : null}
       </header>
 
+      {/* A channel is open: the conversation replaces the list, and the thread
+          carries its own way back and its own call to action. */}
+      {activeChannel && (
+        <DiscordThread
+          channel={activeChannel}
+          guildId={guild.id}
+          joined={Boolean(status.joined)}
+          onBack={() => setActiveChannel(null)}
+        />
+      )}
+
       {/* The real pull: what is in there. Names alone are persuasive; names
           with activity are more so. */}
-      {channels.length > 0 && (
+      {!activeChannel && channels.length > 0 && (
         <ul className="gts-discord-channels">
           {channels.slice(0, compact ? 4 : 8).map((channel) => {
             const kind = channelKind(channel.type)
@@ -156,23 +173,21 @@ export default function DiscordPanel({ placement = 'landing', compact = false })
                     click has to be the invite: a channel deep link shown to a
                     non-member just lands them on "no access", which is a worse
                     outcome than the join screen they actually need. */}
-                <a
+                <button
+                  type="button"
                   className="gts-discord-channel"
-                  href={channelHref(channel)}
-                  target="_blank"
-                  rel="noreferrer"
                   onClick={() => {
-                    track('gtstar_discord_channel_click', {
+                    setActiveChannel(channel)
+                    track('gtstar_discord_channel_open', {
                       placement,
                       channel: channel.name,
                       member: status.joined,
                     })
-                    if (!status.joined) void recordDiscordClick(userId, `${placement}-channel`)
                   }}
                 >
                   <Hash aria-hidden="true" />
                   {channel.name}
-                </a>
+                </button>
                 {showCounts && typeof count === 'number' && count > 0 ? (
                   <span className="gts-discord-count">
                     <MessageSquare aria-hidden="true" />
@@ -191,15 +206,17 @@ export default function DiscordPanel({ placement = 'landing', compact = false })
         </ul>
       )}
 
-      {showCounts && channels.length > 0 && (
-        <p className="gts-discord-approx">Message counts are approximate.</p>
+      {!activeChannel && showCounts && channels.length > 0 && (
+        <p className="gts-discord-approx">
+          Message counts are approximate. Tap a channel to read it.
+        </p>
       )}
 
       {/* With no bot token the full list is unavailable, but the invite itself
           names the channel it opens into — one real channel beats a panel that
           mentions none. Shown without a count, because there is no way to
           count it either. */}
-      {channels.length === 0 && guild.inviteChannel?.name && (
+      {!activeChannel && channels.length === 0 && guild.inviteChannel?.name && (
         <ul className="gts-discord-channels">
           <li>
             <span className="gts-discord-channel">
@@ -213,19 +230,21 @@ export default function DiscordPanel({ placement = 'landing', compact = false })
 
       {/* No channels to show at all: say what joining gets you instead of
           leaving a gap where the list would be. */}
-      {channels.length === 0 && (
+      {!activeChannel && channels.length === 0 && (
         <ul className="gts-discord-reasons">
+          <li>Talk to the streamers whose clips are on the board</li>
           <li>Get your clip watched before it hits the board</li>
           <li>Find people to play with tonight</li>
-          <li>Hear about drops and sponsorships first</li>
         </ul>
       )}
 
-      <button type="button" className="button-3d gts-discord-cta" onClick={open} disabled={!invite}>
-        <FaDiscord aria-hidden="true" />
-        {status.joined ? 'Open Discord' : 'Join the Discord'}
-        <ArrowRight aria-hidden="true" />
-      </button>
+      {!activeChannel && (
+        <button type="button" className="button-3d gts-discord-cta" onClick={open} disabled={!invite}>
+          <FaDiscord aria-hidden="true" />
+          {status.joined ? 'Open Discord' : 'Join the Discord to talk to streamers'}
+          <ArrowRight aria-hidden="true" />
+        </button>
+      )}
 
       {/* Only shown when the link genuinely cannot work, so a visitor is not
           left pressing a dead button and blaming the site. */}

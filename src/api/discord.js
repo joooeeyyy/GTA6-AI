@@ -87,3 +87,29 @@ export async function recordDiscordClick(userId, placement) {
     /* Analytics must never interfere with the thing being measured. */
   }
 }
+
+/**
+ * Recent messages in one published channel.
+ *
+ * Read-only by design — there is no counterpart that posts. Replying happens
+ * in Discord, which is the reason for showing any of this.
+ *
+ * The backend refuses any channel it has not published, so a caller cannot
+ * read a staff channel by passing its id. Returns an empty list rather than
+ * throwing, because a thread that fails to load should collapse to the join
+ * prompt, not break the page around it.
+ */
+export async function fetchDiscordMessages(channelId, limit = 30) {
+  if (!channelId) return { messages: [] }
+  try {
+    const res = await fetch(
+      `${API.gta6.discordMessages}?channel=${encodeURIComponent(channelId)}&limit=${limit}`,
+    )
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    const body = await res.json()
+    const data = body?.data || {}
+    return { ...data, messages: Array.isArray(data.messages) ? data.messages : [] }
+  } catch {
+    return { messages: [], error: 'Could not load that channel.' }
+  }
+}

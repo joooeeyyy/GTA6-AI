@@ -80,6 +80,7 @@ export const API = {
     discordStatus: (userId) => `/api/v1/gta6/discord/status/${encodeURIComponent(userId)}`,
     discordConnect: (userId) => `/api/v1/gta6/discord/connect?userId=${encodeURIComponent(userId)}`,
     discordClick: '/api/v1/gta6/discord/click',
+    discordMessages: '/api/v1/gta6/discord/messages',
     pinMediaCounts: '/api/v1/gta6/pins/media-counts',
     pinMedia: (markerId) => `/api/v1/gta6/pins/${encodeURIComponent(markerId)}/media`,
     // Attaching goes straight to the backend for the same reason clip uploads do:
