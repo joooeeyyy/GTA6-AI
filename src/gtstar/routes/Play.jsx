@@ -27,7 +27,7 @@ import SharePromo from '../components/SharePromo.jsx'
 import RankingsTable from '../components/RankingsTable.jsx'
 import DiscordPanel from '../components/DiscordPanel.jsx'
 import { FaDiscord } from 'react-icons/fa6'
-import { discordVerifyUrl, recordDiscordClick } from '../../api/discord.js'
+import { discordVerifyUrl, fetchDiscordStatus, recordDiscordClick } from '../../api/discord.js'
 import { DISCORD_INVITE } from '../../config/community.js'
 import { track } from '../../firebase.js'
 
@@ -53,6 +53,9 @@ export default function Play() {
   // as soon as they edit the text, so a stale gate never sits under a fresh
   // attempt.
   const [commentBlock, setCommentBlock] = useState(null)
+  // The gate state and this user's standing, so the box can say what is
+  // required up front rather than refusing a comment after it is written.
+  const [gate, setGate] = useState({ enabled: false, joined: false })
 
   // True only when the thread is sample data, so the UI can say so plainly.
   const showingSamples = comments.some((comment) => comment.isSample)
@@ -96,6 +99,16 @@ export default function Play() {
       active = false
     }
   }, [slug])
+
+  useEffect(() => {
+    let active = true
+    fetchDiscordStatus(userId || 'anonymous').then((status) => {
+      if (active) setGate({ enabled: Boolean(status?.commentGateEnabled), joined: Boolean(status?.joined) })
+    })
+    return () => {
+      active = false
+    }
+  }, [userId])
 
   // Deep link from the feed's comment button.
   useEffect(() => {
@@ -240,6 +253,18 @@ export default function Play() {
           </span>
           {showingSamples && <span className="gts-sample-chip">Sample comments — preview</span>}
         </div>
+
+        {/* Said before they type, not after. The gate is enforced server-side
+            either way, but letting someone write a comment and then refusing
+            it wastes the one moment they wanted to say something. Only shown
+            when the gate is actually on and this person is not yet in, so it
+            disappears the instant either changes. */}
+        {gate.enabled && !gate.joined && commentBlock !== 'discord' && (
+          <p className="gts-comment-gate-note">
+            <FaDiscord aria-hidden="true" />
+            Comments come from the community — join the Discord to post.
+          </p>
+        )}
 
         <form className="gameplay-comment-form" onSubmit={submitComment}>
           <input
