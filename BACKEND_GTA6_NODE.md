@@ -4,7 +4,7 @@ The gta6 map talks to the **MatrendBackEnd** (Railway: `backendmatrend-productio
 exactly like the MatrendAiMain web-app: relative `/api/...` paths, proxied in
 dev (`vite.config.js`) and via reverse-proxy rewrites in production. Auth is the
 **same Firebase project** (`matrend-c45ab`), so gta6 users are Matrend users.
-`userId` = the email prefix (e.g. `jetim186@gmail.com` → `jetim186`).
+`userId` = the email prefix (e.g. `player@example.com` → `player`).
 
 All gta6 data lives under **one dedicated Firestore node**, the `gta6` collection:
 
