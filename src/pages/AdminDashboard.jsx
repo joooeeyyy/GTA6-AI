@@ -13,14 +13,29 @@ import { fetchVisitStats } from '../api/visits.js'
 import { getAdminToken, setAdminToken } from '../lib/adminToken.js'
 import { API } from '../config/api.js'
 import AuthBar from '../components/AuthBar.jsx'
-import { storage } from '../firebase.js'
-import { ref as storageRef, uploadBytes, getDownloadURL } from 'firebase/storage'
 import bundledMissions from '../data/missions.json'
 
 const clone = (o) => JSON.parse(JSON.stringify(o))
 
 // Empty scaffold used only until the real map loads from the Firestore gta6/map
 // node. The map data is NOT bundled — Firestore is the single source of truth.
+// The map document is kept in localStorage (a few MB per origin), so embedded
+// images are capped. Larger images belong in public/ and are referenced by path.
+const MAX_MARKER_IMAGE_BYTES = 512 * 1024
+const MAX_MAP_IMAGE_BYTES = 2 * 1024 * 1024
+
+function fileToDataUrl(file, limit) {
+  if (file.size > limit) {
+    return Promise.reject(new Error(`file is over ${Math.round(limit / 1024)} KB; put it in public/ and paste its path`))
+  }
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(reader.result)
+    reader.onerror = () => reject(reader.error || new Error('could not read file'))
+    reader.readAsDataURL(file)
+  })
+}
+
 const EMPTY_MAP = { mapImage: '', mapWidth: 8837, mapHeight: 12432, tiles: null, layers: [] }
 
 const PALETTE = ['#22d3ee', '#f59e0b', '#a78bfa', '#34d399', '#f472b6', '#60a5fa', '#f87171']
@@ -201,17 +216,14 @@ export default function AdminDashboard() {
       ),
     }))
 
-  // Upload a marker image to Firebase Storage and store its download URL on the
-  // item. Admins can also just paste a URL — this is the no-hosting-needed path.
+  // Embed a marker image in the map document as a data URL (offline: there is
+  // no storage service). Admins can also paste a path to a file in public/.
   const handleImageUpload = async (layerId, itemId, file) => {
     if (!file) return
     setUploadingItemId(itemId)
     setStatus('Uploading image…')
     try {
-      const safe = file.name.replace(/[^\w.\-]+/g, '_')
-      const r = storageRef(storage, `gta6/markers/${Date.now()}-${safe}`)
-      await uploadBytes(r, file)
-      const url = await getDownloadURL(r)
+      const url = await fileToDataUrl(file, MAX_MARKER_IMAGE_BYTES)
       updateItem(layerId, itemId, { imageUrl: url })
       setStatus('Image uploaded. Remember to Save map.')
     } catch (err) {
@@ -221,7 +233,7 @@ export default function AdminDashboard() {
     }
   }
 
-  // Upload the MAIN map image to Firebase Storage, store its download URL, and
+  // Embed the MAIN map image in the map document as a data URL, and
   // auto-fill width/height from the image's natural pixel size — the marker
   // coordinate space is these dimensions. Admins can still paste a URL instead.
   const handleMapImageUpload = async (file) => {
@@ -236,10 +248,7 @@ export default function AdminDashboard() {
         img.onerror = () => resolve(null)
         img.src = URL.createObjectURL(file)
       })
-      const safe = file.name.replace(/[^\w.\-]+/g, '_')
-      const r = storageRef(storage, `gta6/map/${Date.now()}-${safe}`)
-      await uploadBytes(r, file)
-      const url = await getDownloadURL(r)
+      const url = await fileToDataUrl(file, MAX_MAP_IMAGE_BYTES)
       setConfig((p) => ({
         ...p,
         mapImage: url,
@@ -541,7 +550,7 @@ export default function AdminDashboard() {
                       className={`${inputCls} mt-1 text-[11px]`}
                     />
 
-                    {/* Picture: paste a URL or upload a file (Firebase Storage) */}
+                    {/* Picture: paste a URL or upload a file (stored locally) */}
                     <div className="mt-1 flex gap-1.5">
                       <input
                         value={item.imageUrl || ''}

@@ -7,19 +7,19 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "build:roads": "node scripts/build-road-graph.mjs"
+    "build:roads": "node scripts/build-road-graph.mjs",
+    "test": "node --test \"tests/*.test.mjs\"",
+    "test:offline": "node --import ./scripts/no-network.mjs --test \"tests/*.test.mjs\"",
+    "verify:offline": "node scripts/verify-offline-browser.mjs"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "latest",
-    "firebase": "^10.14.1",
     "leaflet": "^1.9.4",
     "lucide-react": "^1.48.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-icons": "^5.7.0",
     "react-router-dom": "^7.18.4",
-    "react-zoom-pan-pinch": "^4.0.3",
-    "sharp": "^0.35.3"
+    "react-zoom-pan-pinch": "^4.0.3"
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^4.3.1",

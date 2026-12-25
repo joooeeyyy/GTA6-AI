@@ -22,6 +22,7 @@
 import { useState } from 'react'
 import { SiTwitch } from 'react-icons/si'
 import { track } from '../../firebase.js'
+import { OFFLINE_MODE } from '../../config/offline.js'
 
 /** Channel logins, in rail order. Edit here to change the lineup. */
 export const FEATURED_CHANNELS = [
@@ -59,7 +60,8 @@ function displayName(login) {
 }
 
 function ChannelCard({ login }) {
-  const [failed, setFailed] = useState(false)
+  // Offline there is no thumbnail service, so go straight to the glyph.
+  const [failed, setFailed] = useState(OFFLINE_MODE)
   const url = `https://www.twitch.tv/${login}`
   return (
     <a
@@ -87,7 +89,12 @@ function ChannelCard({ login }) {
   )
 }
 
-export default function FeaturedChannels({ limit = 6 }) {
+// Offline there are no live Twitch channels to feature: render nothing.
+export default function FeaturedChannels(props) {
+  return OFFLINE_MODE ? null : <FeaturedChannelsOnline {...props} />
+}
+
+function FeaturedChannelsOnline({ limit = 6 }) {
   return (
     <aside className="side-list gts-channels" aria-label="Featured Twitch channels">
       <div className="side-list-heading">

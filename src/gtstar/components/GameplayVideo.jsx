@@ -13,6 +13,7 @@ import {
   tiktokVideoId,
   twitchEmbed,
 } from '../data/clipsAdapter.js'
+import { OFFLINE_MODE } from '../../config/offline.js'
 
 /**
  * A picture for a clip: derived if the URL allows it, otherwise resolved
@@ -26,7 +27,7 @@ import {
 function posterFor(gameplay) {
   return (
     thumbnailFor(gameplay) ||
-    (gameplay.id ? `/api/clip-thumb?id=${encodeURIComponent(gameplay.id)}` : null)
+    (gameplay.id && !OFFLINE_MODE ? `/api/clip-thumb?id=${encodeURIComponent(gameplay.id)}` : null)
   )
 }
 
@@ -54,6 +55,7 @@ export default function GameplayVideo({ gameplay }) {
   // above because it is one request for one clip, on the page that needs it —
   // and skipped entirely when the URL already carries an id.
   const needsResolving =
+    !OFFLINE_MODE &&
     gameplay.platform === 'tiktok' && !id && isTiktokShortLink(gameplay.sourceUrl)
 
   useEffect(() => {
@@ -72,7 +74,11 @@ export default function GameplayVideo({ gameplay }) {
     }
   }, [needsResolving, gameplay.id])
 
-  if (gameplay.isLive) {
+  // Offline: no third-party players. Anything that is not a clip stored on
+  // this device falls through to the link card at the bottom.
+  const embedAllowed = !OFFLINE_MODE
+
+  if (embedAllowed && gameplay.isLive) {
     try {
       const source = new URL(gameplay.sourceUrl)
       const segments = source.pathname.split('/').filter(Boolean)
@@ -119,7 +125,7 @@ export default function GameplayVideo({ gameplay }) {
     }
   }
 
-  if (gameplay.platform === 'youtube' && id) {
+  if (embedAllowed && gameplay.platform === 'youtube' && id) {
     return (
       <iframe
         className="gameplay-viewer-video"
@@ -134,7 +140,7 @@ export default function GameplayVideo({ gameplay }) {
   // `id` is null for a TikTok share link, which carries no video id — so
   // resolvedId, fetched from api/clip-embed.js, is what makes those playable.
   const tiktokId = id || resolvedId
-  if (gameplay.platform === 'tiktok' && tiktokId) {
+  if (embedAllowed && gameplay.platform === 'tiktok' && tiktokId) {
     return (
       <iframe
         className="gameplay-viewer-video"
@@ -149,7 +155,7 @@ export default function GameplayVideo({ gameplay }) {
   // A VOD or a clip, as opposed to a live channel (handled above). Neither had
   // an embeddable form before, so a shared Twitch VOD landed on the static
   // tile — which, with no derivable still, was the black box being reported.
-  const twitch = gameplay.platform === 'twitch' ? twitchEmbed(gameplay.sourceUrl) : null
+  const twitch = embedAllowed && gameplay.platform === 'twitch' ? twitchEmbed(gameplay.sourceUrl) : null
   if (twitch && twitch.kind !== 'channel') {
     const parent = typeof window === 'undefined' ? 'localhost' : window.location.hostname
     const parameter = twitch.kind === 'video' ? 'video' : 'clip'

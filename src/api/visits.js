@@ -1,8 +1,6 @@
-// Site traffic. The pages report their own views to the backend, which rolls them
-// into per-day counters (see Gta6VisitService); the admin dashboard reads that
-// rollup. This is server-side counting, independent of the GA4 `track()` calls in
-// firebase.js — it keeps working when an ad blocker eats the analytics script,
-// which is exactly when you'd otherwise undercount.
+// Site traffic. The pages report their own views to the local backend, which
+// rolls them into per-day counters on this device; the admin dashboard reads
+// that rollup. Independent of the local `track()` event counters in firebase.js.
 import { API } from '../config/api'
 
 // One view per page per tab. Without this, every remount (React strict mode in

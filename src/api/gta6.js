@@ -1,7 +1,6 @@
-// Client for the gta6 data. The shared map (image + marker layers) lives in the
-// Firestore `gta6/map` node (see GTA6_NODE) and is read/written through the
-// MatrendBackEnd REST API, which serves that exact node. There is NO bundled
-// JSON fallback — Firestore is the single source of truth.
+// Client for the gta6 data: the shared map (image + marker layers), the mission
+// knowledge base and per-user progress. Served on this device by the local
+// backend (src/offline/localBackend.js), seeded from src/data/.
 import { API } from '../config/api'
 import bundledMissions from '../data/missions.json'
 import { getAdminToken } from '../lib/adminToken.js'
@@ -21,7 +20,7 @@ function adminHeaders(token) {
 }
 
 // ---------------------------------------------------------------------------
-// Shared map data — GET/PUT /api/v1/gta6/map (backed by Firestore gta6/map)
+// Shared map data — GET/PUT /api/v1/gta6/map
 // ---------------------------------------------------------------------------
 let mapCache = null
 let mapInflight = null
@@ -37,7 +36,7 @@ function isValidMap(data) {
 }
 
 /**
- * Load the shared gta6 map data from the Firebase-backed API. Returns null
+ * Load the shared gta6 map data from the local backend (src/offline/localBackend.js). Returns null
  * (never a bundled fallback) if unreachable — callers keep what they have.
  */
 export async function loadMapData() {

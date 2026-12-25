@@ -18,6 +18,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { FEATURED_CHANNELS } from './FeaturedChannels.jsx'
 import { GameplayService } from '../services/gameplayApi.js'
 import { thumbnailFor } from '../data/clipsAdapter.js'
+import { OFFLINE_MODE } from '../../config/offline.js'
 
 const DURATION_MS = 2000
 // ~11 cuts across two seconds. Fast enough to read as a highlight reel,
@@ -90,7 +91,10 @@ export default function IntroSplash({ onDone }) {
     typeof window !== 'undefined' &&
     window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 
-  const [frames, setFrames] = useState(() => FEATURED_CHANNELS.map(twitchStill))
+  const [frames, setFrames] = useState(() =>
+    // Offline: a bundled still instead of Twitch's CDN previews.
+    OFFLINE_MODE ? ['/mygtastar-ad-poster.jpg'] : FEATURED_CHANNELS.map(twitchStill),
+  )
   const [index, setIndex] = useState(0)
   const [leaving, setLeaving] = useState(false)
   const finished = useRef(false)

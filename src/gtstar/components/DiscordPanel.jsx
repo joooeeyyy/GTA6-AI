@@ -29,6 +29,7 @@ import { fetchDiscordChannels, fetchDiscordStatus, recordDiscordClick } from '..
 import { useAuth } from '../../contexts/AuthContext.jsx'
 import { DISCORD_INVITE } from '../../config/community.js'
 import { track } from '../../firebase.js'
+import { OFFLINE_MODE } from '../../config/offline.js'
 
 /** 1248 -> "1,248". Counts are approximate; the phrasing says so, not the number. */
 function formatCount(value) {
@@ -53,7 +54,12 @@ function channelKind(type) {
   return null
 }
 
-export default function DiscordPanel({ placement = 'landing', compact = false }) {
+// Offline there is no Discord to show: render nothing.
+export default function DiscordPanel(props) {
+  return OFFLINE_MODE ? null : <DiscordPanelOnline {...props} />
+}
+
+function DiscordPanelOnline({ placement = 'landing', compact = false }) {
   const { userId } = useAuth()
   const [snapshot, setSnapshot] = useState(null)
   const [status, setStatus] = useState({ joined: false })

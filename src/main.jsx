@@ -1,3 +1,6 @@
+// Must stay first: serves every /api/... request from browser storage, so the
+// app never needs a backend (see src/offline/localBackend.js).
+import './offline/install.js'
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import { createBrowserRouter, RouterProvider } from 'react-router-dom'
@@ -23,7 +26,8 @@ installViewportMode()
 // The map, which used to own "/", lives at /map and is reached from the
 // "GTA maps" item in the GTstar header. Vercel already rewrites every
 // non-/api path to index.html (see vercel.json), so deep links work in
-// production without further config.
+// production without further config. (Offline builds can be served by any
+// static server with an SPA fallback, e.g. `vite preview`.)
 const router = createBrowserRouter([
   {
     element: <GtstarLayout />,

@@ -1,5 +1,5 @@
-// Client for the map's chat room — one shared room players talk in while they
-// browse. Backed by GTA6ChatController (Firestore: gta6/chat/messages).
+// Client for the map's chat room. Offline, the room is stored on this device
+// (src/offline/localBackend.js), so it works as a local notes log.
 import { API } from '../config/api'
 
 /** Mirrors MAX_TEXT_LENGTH in GTA6ChatController, so we can stop a too-long send. */

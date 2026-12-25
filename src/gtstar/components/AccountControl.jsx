@@ -20,7 +20,7 @@ import { Check, LogOut, User, X } from 'lucide-react'
 import { useAuth } from '../../contexts/AuthContext.jsx'
 import { track } from '../../firebase.js'
 
-/** Turns Firebase's error codes into something a person can act on. */
+/** Turns local-profile error codes (Firebase-style, see localAuth.js) into something a person can act on. */
 function readableError(error) {
   const code = String(error?.code || '')
   if (code.includes('email-already-in-use')) return 'That email already has an account — sign in instead.'
@@ -30,7 +30,6 @@ function readableError(error) {
     return 'Email or password is incorrect.'
   }
   if (code.includes('too-many-requests')) return 'Too many attempts. Wait a moment and try again.'
-  if (code.includes('network')) return 'Could not reach the server. Check your connection.'
   return 'Something went wrong. Try again.'
 }
 

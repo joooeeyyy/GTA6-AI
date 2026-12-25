@@ -1,10 +1,10 @@
-// Who may open the /admin dashboard. Matched against the Firebase user's email
-// or username (email prefix) — same convention as MatrendAiMain's analytics
-// exclusion list. Add teammates' emails here as needed.
+// Who may open the /admin dashboard. Matched against the signed-in local
+// profile's email or username (email prefix). Local profiles are not real
+// authentication — this gate only keeps the editor out of the casual path.
 const ADMIN_EMAILS = ['jetim186@gmail.com']
 const ADMIN_USERNAMES = ['jetim186']
 
-/** True if the signed-in Firebase user is allowed to administer the gta6 node. */
+/** True if the signed-in profile may open the admin editor. */
 export function isAdmin(user) {
   const email = (user?.email || '').toLowerCase()
   if (!email) return false

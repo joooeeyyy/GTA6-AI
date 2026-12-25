@@ -1,120 +1,51 @@
-import { initializeApp } from 'firebase/app'
-import { getAuth, onAuthStateChanged } from 'firebase/auth'
-import { getFirestore } from 'firebase/firestore'
-import { getStorage } from 'firebase/storage'
-import { getAnalytics, isSupported as analyticsSupported, logEvent } from 'firebase/analytics'
+// Local stand-in for the former Firebase module. The app used to share a
+// Firebase project for auth, Firestore, Storage and GA4 analytics; all of that
+// now runs in the browser (see src/offline/), so nothing here touches the
+// network. The export names are unchanged so existing imports keep working.
 
-// Shared Firebase project with MatrendAiMain: matrend-c45ab.
-// The gta6 app reuses the same auth users, Firestore, and storage — all
-// gta6-specific data lives under a single dedicated node (see GTA6_NODE).
-const firebaseConfig = {
-  apiKey: 'AIzaSyCzjxqO8IZSPseNk-zFuwj5zZeATxbZBhw',
-  authDomain: 'matrend-c45ab.firebaseapp.com',
-  projectId: 'matrend-c45ab',
-  storageBucket: 'matrend-c45ab.firebasestorage.app',
-  messagingSenderId: '1075030506435',
-  appId: '1:1075030506435:web:7f0d37515ab7b5709c5b76',
-  measurementId: import.meta.env.VITE_FIREBASE_MEASUREMENT_ID || 'G-MQCG3JVRG3',
-}
+import { auth } from './offline/localAuth.js'
+import { readJson, writeJson } from './offline/storage.js'
 
-const app = initializeApp(firebaseConfig)
-export const auth = getAuth(app)
-export const db = getFirestore(app)
-export const storage = getStorage(app)
+export { auth }
 
-// Top-level Firestore node that holds everything for the gta6 map: the shared
-// map data and per-user progress. The MatrendBackEnd reads/writes this node
-// when it serves the /api/v1/gta6/* endpoints (see src/config/api.js):
-//
-//   gta6 (collection)
-//     ├─ map (doc) ............... shared map data { mapImage, mapWidth, mapHeight, layers }
-//     └─ progress (subcollection)
-//          └─ {userId} (doc) ..... { found: { [itemId]: true }, updatedAt }
-//
-// userId follows the MatrendAiMain convention: the part of the email before "@".
+// Firestore and Storage are no longer used; kept as explicit nulls so any
+// forgotten caller fails loudly instead of reaching for a cloud SDK.
+export const db = null
+export const storage = null
+
+// Name of the former Firestore node. The local backend uses it as a namespace.
 export const GTA6_NODE = 'gta6'
 
-// ---------------------------------------------------------------------------
-// Internal-traffic exclusion — don't pollute analytics with the owner's usage.
-// Ported verbatim from MatrendAiMain so both apps treat the same accounts as
-// internal. Matched by email or by username (email prefix).
-// ---------------------------------------------------------------------------
-const EXCLUDED_EMAILS = ['jetim186@gmail.com']
-const EXCLUDED_USERNAMES = ['jetim186']
-
-let analyticsExcluded = false
-let authResolved = false
-let resolveAuthReady
-const authReady = new Promise((res) => { resolveAuthReady = res })
-
-function computeExcluded(firebaseUser) {
-  const email = (firebaseUser?.email || '').toLowerCase()
-  if (!email) return false
-  const username = email.split('@')[0]
-  return EXCLUDED_EMAILS.includes(email) || EXCLUDED_USERNAMES.includes(username)
-}
-
-if (typeof window !== 'undefined') {
-  onAuthStateChanged(auth, (firebaseUser) => {
-    analyticsExcluded = computeExcluded(firebaseUser)
-    if (!authResolved) {
-      authResolved = true
-      resolveAuthReady()
-    }
-  })
-}
-
-/** True once we know the current user is excluded from analytics. */
 export function isAnalyticsExcluded() {
-  return analyticsExcluded
+  return false
 }
 
-/** Resolves after the first Firebase auth state is known (identity settled). */
 export function whenAuthReady() {
-  return authReady
+  return Promise.resolve()
 }
 
-let analyticsInstance = null
-const pendingEvents = []
+// Usage counters kept on this device only — the replacement for GA4 events.
+// The admin dashboard's traffic panel reads visits, not these; they exist so
+// call sites can stay put and the counts are inspectable in devtools.
+const EVENTS_KEY = 'analytics.v1'
+const MAX_EVENT_NAMES = 200
 
-function flushPending() {
-  while (pendingEvents.length) {
-    const { name, params } = pendingEvents.shift()
-    try { logEvent(analyticsInstance, name, params) } catch (_) { /* no-op */ }
+export function track(eventName, _params) {
+  if (!eventName) return
+  try {
+    const counts = readJson(EVENTS_KEY, {})
+    if (!(eventName in counts) && Object.keys(counts).length >= MAX_EVENT_NAMES) return
+    counts[eventName] = (counts[eventName] || 0) + 1
+    writeJson(EVENTS_KEY, counts)
+  } catch {
+    /* analytics must never break the page */
   }
 }
 
-if (typeof window !== 'undefined') {
-  analyticsSupported()
-    .then((supported) => {
-      if (!supported) return
-      analyticsInstance = getAnalytics(app)
-      flushPending()
-    })
-    .catch(() => {})
+/** Local event counts, for debugging / the admin dashboard. */
+export function localEventCounts() {
+  return readJson(EVENTS_KEY, {})
 }
 
-// Fire a Firebase Analytics (GA4) event. Safe to call before Analytics has
-// finished initializing: events are queued and flushed once it's ready. Held
-// until the user's identity is known, then dropped for excluded (internal) users.
-export function track(eventName, params) {
-  const payload = params || {}
-  const send = () => {
-    if (analyticsExcluded) return
-    try {
-      if (analyticsInstance) {
-        logEvent(analyticsInstance, eventName, payload)
-      } else if (typeof window !== 'undefined') {
-        pendingEvents.push({ name: eventName, params: payload })
-      }
-    } catch (_) { /* no-op */ }
-  }
-
-  if (!authResolved && typeof window !== 'undefined') {
-    authReady.then(send)
-  } else {
-    send()
-  }
-}
-
+const app = { name: 'local', offline: true }
 export default app

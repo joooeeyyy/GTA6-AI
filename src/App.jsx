@@ -17,7 +17,7 @@ import { track } from './firebase.js'
 import { computeStage } from './lib/stage.js'
 import { useRotatedMapGestures } from './lib/useRotatedMapGestures.js'
 import { useAuth } from './contexts/AuthContext.jsx'
-import { loadRoadNetwork, routeThrough, isRoadNetworkReady } from './lib/router.js'
+import { loadRoadNetwork, routeThrough, isRoadNetworkReady, describeRouteFailure } from './lib/router.js'
 
 const FALLBACK_MAP = '/gtav-map.svg'
 
@@ -181,7 +181,7 @@ export default function App() {
   // Track completed markers locally for this user only.
   const [completedMarkers, setCompletedMarkers] = useState(new Set())
 
-  // Load per-user progress from Firebase when logged in.
+  // Load per-user progress from the local store when signed in.
   useEffect(() => {
     if (userId) {
       fetchProgress(userId).then((found) => {
@@ -348,21 +348,29 @@ export default function App() {
       : { w: boxW, h: boxW / mapAr } // pane taller → fit to width
   }, [pane, view.w, view.h, mapSize])
 
-  // Manual destination path: from the user to the dropped/tapped destination,
-  // following roads when the network is loaded (else a straight segment).
-  const manualPath = useMemo(() => {
+  // Manual destination route: from the user to the dropped/tapped destination,
+  // along roads. Until the network loads, or when no road connects the two
+  // points, nothing is drawn and the toolbar says why — never a straight line
+  // posing as a route.
+  const manualRoute = useMemo(() => {
     if (!userLocation || !destination) return null
-    const pts = [
+    if (!netReady) return { status: 'loading', segments: [] }
+    const r = routeThrough([
       { x: userLocation.x, y: userLocation.y },
       { x: destination.x, y: destination.y },
-    ]
-    return netReady ? routeThrough(pts) : pts
+    ])
+    return r.complete
+      ? { status: 'ok', segments: r.segments }
+      : { status: 'unreachable', segments: r.segments, reason: r.legs[r.unreachableLegs[0]].reason }
   }, [userLocation, destination, netReady])
 
-  // Distance along the manual path (road distance when it follows roads).
+  // Road distance along the manual route (only when it was actually routed).
   const routeDistance = useMemo(
-    () => (manualPath && manualPath.length >= 2 ? formatDistance(pathLength(manualPath)) : null),
-    [manualPath],
+    () =>
+      manualRoute?.status === 'ok'
+        ? formatDistance(manualRoute.segments.reduce((sum, s) => sum + pathLength(s), 0))
+        : null,
+    [manualRoute],
   )
 
   // Fast id → { item, layer } lookup across all layers, for resolving the AI's
@@ -441,24 +449,30 @@ export default function App() {
     [aiRoute, userLocation],
   )
 
-  // The actually-drawn path: road-following when the network is loaded, else the
-  // straight waypoint path. Legs that can't be routed fall back to straight.
-  const drawnPath = useMemo(
-    () => (netReady && aiPathPoints.length >= 2 ? routeThrough(aiPathPoints) : aiPathPoints),
-    [aiPathPoints, netReady],
-  )
+  // The guide's route along roads, leg by leg. Legs with no road route are
+  // left undrawn and counted in the banner rather than drawn as straight lines.
+  const aiRouteResult = useMemo(() => {
+    if (aiPathPoints.length < 2 || !netReady) return null
+    return routeThrough(aiPathPoints)
+  }, [aiPathPoints, netReady])
+  const drawnSegments = useMemo(() => aiRouteResult?.segments ?? [], [aiRouteResult])
 
-  const aiRouteDistance = useMemo(
-    () => (drawnPath.length >= 2 ? formatDistance(pathLength(drawnPath)) : null),
-    [drawnPath],
-  )
+  const aiRouteDistance = useMemo(() => {
+    if (!aiRouteResult) return null
+    const routed = drawnSegments.reduce((sum, s) => sum + pathLength(s), 0)
+    const missing = aiRouteResult.unreachableLegs.length
+    if (!missing) return formatDistance(routed)
+    return `${missing} leg${missing > 1 ? 's' : ''} unreachable by road`
+  }, [aiRouteResult, drawnSegments])
 
-  // Bounding box (native map space) that frames the whole drawn path, padded a
-  // little. Rendered as an invisible element the zoom lib flies to fit.
+  // Bounding box (native map space) that frames every stop and the drawn
+  // route, padded a little. Rendered as an invisible element the zoom lib
+  // flies to fit.
   const routeBounds = useMemo(() => {
-    if (!drawnPath.length) return null
-    const xs = drawnPath.map((p) => p.x)
-    const ys = drawnPath.map((p) => p.y)
+    const framed = [...aiPathPoints, ...drawnSegments.flat()]
+    if (!framed.length) return null
+    const xs = framed.map((p) => p.x)
+    const ys = framed.map((p) => p.y)
     const pad = Math.max(mapSize.width, mapSize.height) * 0.04
     return {
       minX: Math.max(0, Math.min(...xs) - pad),
@@ -466,7 +480,7 @@ export default function App() {
       maxX: Math.min(mapSize.width, Math.max(...xs) + pad),
       maxY: Math.min(mapSize.height, Math.max(...ys) + pad),
     }
-  }, [drawnPath, mapSize])
+  }, [aiPathPoints, drawnSegments, mapSize])
 
   // Fly to frame the route (or a single focus marker) whenever the AI directive
   // changes, while leaving the map interactive for manual zoom/pan afterward.
@@ -481,9 +495,9 @@ export default function App() {
       if (el) raf = requestAnimationFrame(() => api.zoomToElement(el, 6, 600))
     }
     return () => raf && cancelAnimationFrame(raf)
-    // drawnPath identity changes with the route (and once roads load); keying on
+    // drawnSegments identity changes with the route (and once roads load); keying on
     // it also reframes if the player sets their location after asking.
-  }, [aiRoute, focusId, drawnPath])
+  }, [aiRoute, focusId, drawnSegments])
 
   // ---- Sidebar: browse items & add markers ----
   const toggleLayer = useCallback((id) => {
@@ -616,7 +630,7 @@ export default function App() {
     // Deselect if we just completed it.
     if (isAdding && selected && selected.item.id === id) setSelected(null)
 
-    // 2. Sync to Firebase if logged in.
+    // 2. Save to the signed-in profile's local progress.
     if (userId) {
       // Progress map: { [markerId]: true/false }
       const progressMap = {}
@@ -785,7 +799,7 @@ export default function App() {
                     when the network is loaded. Drawn in an SVG sized to the
                     native map space so endpoints line up with the pins;
                     non-scaling-stroke keeps a constant on-screen width. */}
-                {manualPath && manualPath.length >= 2 && (
+                {manualRoute?.segments.length > 0 && (
                   <svg
                     viewBox={`0 0 ${mapSize.width} ${mapSize.height}`}
                     preserveAspectRatio="none"
@@ -798,8 +812,10 @@ export default function App() {
                       zIndex: 700,
                     }}
                   >
+                    {manualRoute.segments.map((seg, i) => (
                     <polyline
-                      points={manualPath.map((p) => `${p.x},${p.y}`).join(' ')}
+                      key={i}
+                      points={seg.map((p) => `${p.x},${p.y}`).join(' ')}
                       fill="none"
                       stroke="#38bdf8"
                       strokeWidth={3}
@@ -808,12 +824,14 @@ export default function App() {
                       strokeDasharray="10 8"
                       vectorEffect="non-scaling-stroke"
                     />
+                    ))}
                   </svg>
                 )}
 
-                {/* AI-directed route: a dashed road-following polyline from the
-                    player's location (when set) through each ordered stop. */}
-                {drawnPath.length >= 2 && (
+                {/* AI-directed route: dashed road-following polylines from the
+                    player's location (when set) through each ordered stop.
+                    Legs with no road route are not drawn (see the banner). */}
+                {drawnSegments.length > 0 && (
                   <svg
                     viewBox={`0 0 ${mapSize.width} ${mapSize.height}`}
                     preserveAspectRatio="none"
@@ -826,8 +844,10 @@ export default function App() {
                       zIndex: 700,
                     }}
                   >
+                    {drawnSegments.map((seg, i) => (
                     <polyline
-                      points={drawnPath.map((p) => `${p.x},${p.y}`).join(' ')}
+                      key={i}
+                      points={seg.map((p) => `${p.x},${p.y}`).join(' ')}
                       fill="none"
                       stroke="#f472b6"
                       strokeWidth={3}
@@ -836,6 +856,7 @@ export default function App() {
                       strokeDasharray="10 8"
                       vectorEffect="non-scaling-stroke"
                     />
+                    ))}
                   </svg>
                 )}
 
@@ -1409,6 +1430,25 @@ export default function App() {
           >
             📍 Drop destination
           </button>
+          {manualRoute && manualRoute.status !== 'ok' && (
+            <div
+              role="status"
+              className="flex items-center justify-between gap-2 rounded-lg bg-amber-950/90 px-3 py-1.5 text-xs text-amber-200 shadow-lg ring-1 ring-amber-400/30 backdrop-blur"
+            >
+              <span>
+                {manualRoute.status === 'loading'
+                  ? 'Loading road network…'
+                  : `No road route → ${destination.name}: ${describeRouteFailure(manualRoute.reason)}`}
+              </span>
+              <button
+                onClick={() => setDestination(null)}
+                aria-label="Clear route"
+                className="rounded px-1 text-amber-300 hover:bg-white/10 hover:text-white"
+              >
+                ✕
+              </button>
+            </div>
+          )}
           {routeDistance && (
             <div className="flex items-center justify-between gap-2 rounded-lg bg-slate-900/90 px-3 py-1.5 text-xs text-slate-100 shadow-lg ring-1 ring-white/15 backdrop-blur">
               <span>

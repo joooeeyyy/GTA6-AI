@@ -30,6 +30,7 @@ import { FaDiscord } from 'react-icons/fa6'
 import { X } from 'lucide-react'
 import { fetchDiscordChannels } from '../../api/discord.js'
 import { track } from '../../firebase.js'
+import { OFFLINE_MODE } from '../../config/offline.js'
 
 const SEEN_KEY = 'gtstar.discord.lastSeenMessage.v1'
 
@@ -76,7 +77,12 @@ function highest(ids) {
   }, ids[0])
 }
 
-export default function DiscordNewMessage() {
+// Offline there is no Discord feed to announce: render nothing.
+export default function DiscordNewMessage(props) {
+  return OFFLINE_MODE ? null : <DiscordNewMessageOnline {...props} />
+}
+
+function DiscordNewMessageOnline() {
   const [message, setMessage] = useState(null)
   const [alsoCount, setAlsoCount] = useState(0)
   const [leaving, setLeaving] = useState(false)

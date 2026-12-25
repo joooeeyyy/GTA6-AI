@@ -5,29 +5,25 @@
 //   - Announcements from GTstar (data/announcements.js) — product news, always
 //     present, badged "GTstar" so nobody reads a platform message as
 //     something another person did.
-//   - Real per-user events from the backend's `notifications` collection,
-//     which is where simulated-viewer QA runs land too. Those carry their own
-//     Test badge (see BackEndMatrend/GTA6_QA_SIMULATED_VIEWERS.md).
+//   - Per-user events from the local notification store
+//     (src/offline/notifications.js), which replaced the Firestore collection.
 //
 // The bell now renders unconditionally. Previously it returned null when a
 // user had no notifications, which meant the control was simply absent for
 // almost everyone — there was no affordance to discover.
 //
 // Read-mostly: the only field this writes is `isRead` on a real notification.
-// Counts and bodies are written by the backend inside a transaction.
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { collection, doc, onSnapshot, query, updateDoc, where } from 'firebase/firestore'
 import { Bell, MessageSquare, Sparkles, X } from 'lucide-react'
 import { SiFacebook, SiTiktok } from 'react-icons/si'
 import { FaDiscord } from 'react-icons/fa6'
 import { Link, useNavigate } from 'react-router-dom'
-import { db } from '../../firebase.js'
+import { subscribeNotifications, markNotificationRead } from '../../offline/notifications.js'
 import { useAuth } from '../../contexts/AuthContext.jsx'
 import { DISCORD_INVITE } from '../../config/community.js'
 import { ANNOUNCEMENTS } from '../data/announcements.js'
 import { track } from '../../firebase.js'
 
-const COLLECTION = import.meta.env?.VITE_NOTIFICATIONS_COLLECTION || 'notifications'
 const READ_ANNOUNCEMENTS_KEY = 'gtstar.readAnnouncements.v1'
 
 /** The backend stores `timestamp` as a string of epoch millis. */
@@ -89,17 +85,7 @@ export default function NotificationsTray() {
       setItems([])
       return undefined
     }
-    const q = query(collection(db, COLLECTION), where('recipientId', '==', userId))
-    return onSnapshot(
-      q,
-      (snap) => {
-        const rows = snap.docs.map((d) => ({ id: d.id, ...d.data() }))
-        rows.sort((a, b) => Number(b.timestamp || 0) - Number(a.timestamp || 0))
-        setItems(rows)
-      },
-      // A rules denial or missing index must not take the header down.
-      () => setItems([]),
-    )
+    return subscribeNotifications(userId, setItems)
   }, [userId])
 
   // The alert toast asks the tray to open when tapped.
@@ -138,7 +124,7 @@ export default function NotificationsTray() {
     setOpen(false)
     if (!item.isRead) {
       try {
-        await updateDoc(doc(db, COLLECTION, item.id), { isRead: true })
+        markNotificationRead(item.id)
       } catch {
         /* Rules may forbid it; the navigation still happens. */
       }

@@ -2,9 +2,9 @@ import { useState } from 'react'
 import { useAuth } from '../contexts/AuthContext'
 
 // Compact account widget for the control panel. Signed out → a "Sign in" button
-// that opens an email/password modal (Firebase, shared with MatrendAiMain).
-// Signed in → shows the userId and a sign-out button. Cloud progress sync keys
-// off the logged-in user.
+// that opens an email/password modal for a local profile (src/offline/localAuth.js).
+// Signed in → shows the userId and a sign-out button. Progress is stored per
+// profile in this browser.
 //
 // variant="panel" stacks full width inside the sidebar; variant="bar" sits inline
 // in the desktop top bar.
@@ -30,7 +30,7 @@ export default function AuthBar({ variant = 'panel' }) {
       setEmail('')
       setPassword('')
     } catch (err) {
-      setError(err?.message?.replace('Firebase: ', '') || 'Something went wrong.')
+      setError(err?.message || 'Something went wrong.')
     } finally {
       setBusy(false)
     }
@@ -85,7 +85,7 @@ export default function AuthBar({ variant = 'panel' }) {
               {mode === 'login' ? 'Sign in' : 'Create account'}
             </h2>
             <p className="mt-0.5 text-xs text-slate-400">
-              Uses your Matrend account — progress syncs across devices.
+              A local profile on this device — progress is saved in this browser, nothing is sent online.
             </p>
 
             <input

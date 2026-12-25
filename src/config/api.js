@@ -1,11 +1,8 @@
-// MatrendBackEnd endpoint map. All paths are relative so requests go through
-// the Vite dev proxy (see vite.config.js), which forwards to
-// https://backendmatrend-production.up.railway.app and handles CORS — exactly
-// like the MatrendAiMain web-app. In production, point your reverse proxy
-// (Vercel rewrites, nginx, etc.) at the same backend target.
-//
-// These endpoints are served by the backend's gta6 node (Firestore collection
-// `gta6` — see GTA6_NODE in src/firebase.js):
+// Endpoint map. Every path is relative and same-origin, and every one of them
+// is answered in the browser by the local backend (src/offline/localBackend.js),
+// which wraps window.fetch. Nothing here reaches a server; the routes keep the
+// shape of the former MatrendBackEnd REST API so the client modules in
+// src/api/ did not have to change.
 //
 //   GET  /api/v1/gta6/map                  → shared map data
 //   PUT  /api/v1/gta6/map                  → replace shared map data (admin)
@@ -22,14 +19,12 @@
 //   GET    /api/v1/gta6/videos/{id}/comments         → { comments: [...], count }
 //   POST   /api/v1/gta6/videos/{id}/comments         → body { text, ... } → created comment
 //
-// Clip file uploads (multipart/form-data, field `file`) — the backend stores them in
-// Cloudflare R2 / Cloudinary and hands back a playable URL, so the browser never talks
-// to a storage provider directly:
+// Clip file uploads (multipart/form-data, field `file`) — stored in IndexedDB:
 //   POST /api/v1/gta6/videos/upload            → { ok, publicId, videoUrl, provider }
 //   POST /api/v1/gta6/videos/upload-and-share  → uploads + publishes → created clip
 //
 // Photos and videos attached to a map pin, each with a comment (multipart field
-// `file`, stored alongside the clips in R2 / Cloudinary):
+// `file`, stored alongside the clips in IndexedDB):
 //   GET    /api/v1/gta6/pins/media-counts            → { counts: { markerId: n }, count }
 //   GET    /api/v1/gta6/pins/{markerId}/media        → { media: [...], count }
 //   POST   /api/v1/gta6/pins/{markerId}/media        → multipart → created media item
@@ -47,16 +42,14 @@
 //
 // userId is the email prefix (MatrendAiMain convention).
 //
-// Local serverless functions (NOT proxied to the backend; served by Vercel):
-//   POST /api/chat                 → AI map guide (api/chat.js)
-//   POST /api/generate-locations   → AI location generation for admin (api/generate-locations.js)
+// Formerly Vercel serverless functions (api/*.js, no longer used at runtime):
+//   POST /api/chat                 → local map guide (src/offline/assistant.js)
+//   POST /api/generate-locations   → disabled offline (needed a remote model)
 
-// Clip uploads are big multipart bodies, and pushing them through a proxy hop (the
-// Vercel rewrite) means fighting its request-body limit. Set VITE_BACKEND_URL to the
-// backend origin to post uploads straight there instead — the gta6 controllers reply
-// with `Access-Control-Allow-Origin: *`, so the browser is happy. Left unset, uploads
-// take the same relative path as every other call.
-const BACKEND_URL = (import.meta.env?.VITE_BACKEND_URL || '').replace(/\/+$/, '')
+// Uploads used to be able to target a separate backend origin
+// (VITE_BACKEND_URL). Offline there is only the local backend, so they stay
+// same-origin like everything else.
+const BACKEND_URL = ''
 
 export const API = {
   gta6: {

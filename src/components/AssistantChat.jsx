@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { askAssistant } from '../offline/assistant.js'
 
 const SUGGESTIONS = [
   'Where do I find playing cards?',
@@ -50,15 +51,11 @@ export default function AssistantChat({
     setLoading(true)
 
     try {
-      const res = await fetch('/api/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          messages: next.map(({ role, content }) => ({ role, content })),
-          currentLocation: currentLocation || null,
-        }),
+      // Answered on this device from the map data — no remote model.
+      const data = await askAssistant(q, {
+        currentLocation: currentLocation || null,
+        history: next.map(({ role, content }) => ({ role, content })),
       })
-      const data = await res.json()
       // Apply any map directive (route line / focus / highlights).
       if (onDirective && data.map) {
         const hasAction =
@@ -69,12 +66,12 @@ export default function AssistantChat({
       }
       setMessages((m) => [
         ...m,
-        { role: 'assistant', content: data.answer || data.error || 'Something went wrong.' },
+        { role: 'assistant', content: data.reply || 'Something went wrong.' },
       ])
     } catch {
       setMessages((m) => [
         ...m,
-        { role: 'assistant', content: 'Network error — please try again.' },
+        { role: 'assistant', content: 'The local guide hit an error — please try again.' },
       ])
     } finally {
       setLoading(false)
@@ -103,7 +100,7 @@ export default function AssistantChat({
             <div className="text-sm font-black">
               GTA 6 Map Guide
               <span className="ml-1 text-[10px] font-semibold uppercase tracking-widest text-cyan-400">
-                AI
+                Offline
               </span>
             </div>
             <div className="flex items-center gap-1">

@@ -25,6 +25,7 @@ import { track } from '../../firebase.js'
 import { SPONSOR_NOTE } from '../config.js'
 import { useUpvote } from '../hooks/useUpvote.js'
 import { thumbnailFor } from '../data/clipsAdapter.js'
+import { OFFLINE_MODE } from '../../config/offline.js'
 import ShareButton from './ShareButton.jsx'
 
 // Positions that earn a "TOP n" divider in the list. From the original.
@@ -48,7 +49,8 @@ function Card({ gameplay, position, onOpen, onComments, side }) {
   // fires onError and leaves the play badge on its tile: the designed empty
   // state rather than an accident.
   const still =
-    thumbnailFor(gameplay) || `/api/clip-thumb?id=${encodeURIComponent(gameplay.id)}`
+    thumbnailFor(gameplay) ||
+    (OFFLINE_MODE ? null : `/api/clip-thumb?id=${encodeURIComponent(gameplay.id)}`)
   // Latest comment, surfaced on the card itself. A count tells you a thread
   // exists; the actual line is what makes someone open it.
   const [latest, setLatest] = useState(null)

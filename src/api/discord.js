@@ -8,8 +8,11 @@
 //     worth gating anything on. `clicked` means they pressed the button, which
 //     is not the same thing and never treated as if it were.
 //
-// Both go through the /api/v1 proxy to the Spring backend, like the rest.
+// Offline, the local backend answers these with an empty, "not connected"
+// snapshot (src/offline/localBackend.js), so Discord panels show only the join link.
 import { API } from '../config/api'
+import { OFFLINE_MODE } from '../config/offline.js'
+import { DISCORD_INVITE } from '../config/community.js'
 
 /**
  * The public snapshot: server totals, and the channel list where a bot makes
@@ -72,6 +75,9 @@ export async function fetchDiscordStatus(userId) {
  * makes it work on mobile, where popups are routinely blocked.
  */
 export function discordVerifyUrl(userId) {
+  // Membership verification was an OAuth round trip through the backend; with
+  // no backend, the button is just a link to the public invite.
+  if (OFFLINE_MODE) return DISCORD_INVITE
   return API.gta6.discordConnect(userId)
 }
 

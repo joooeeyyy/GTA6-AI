@@ -1,37 +1,33 @@
 import { createContext, useContext, useEffect, useState } from 'react'
 import {
-  signInWithEmailAndPassword,
-  createUserWithEmailAndPassword,
-  signOut,
+  auth,
   onAuthStateChanged,
-} from 'firebase/auth'
-import { auth } from '../firebase'
+  login as localLogin,
+  register as localRegister,
+  logout as localLogout,
+} from '../offline/localAuth.js'
 
-// Ported verbatim from MatrendAiMain/web-app so the gta6 map authenticates
-// against the same Firebase project and userId convention.
+// Local profiles (src/offline/localAuth.js) replace the former Firebase
+// accounts. Same context shape as before, so consumers are unchanged.
 const AuthContext = createContext(null)
 
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(null)
+  const [user, setUser] = useState(auth.currentUser)
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
-      setUser(firebaseUser)
+    const unsubscribe = onAuthStateChanged((u) => {
+      setUser(u)
       setLoading(false)
     })
     return unsubscribe
   }, [])
 
-  const login = (email, password) =>
-    signInWithEmailAndPassword(auth, email, password)
+  const login = (email, password) => localLogin(email, password)
+  const register = (email, password) => localRegister(email, password)
+  const logout = () => localLogout()
 
-  const register = (email, password) =>
-    createUserWithEmailAndPassword(auth, email, password)
-
-  const logout = () => signOut(auth)
-
-  // userId is the part of email before @, matching the mobile app convention.
+  // userId is the part of email before @, matching the original convention.
   const userId = user?.email ? user.email.split('@')[0] : null
 
   return (

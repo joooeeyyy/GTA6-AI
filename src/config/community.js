@@ -18,6 +18,7 @@
 //
 // and confirm "expires_at": null, because a seven-day invite is the default
 // Discord hands you and it will fail silently a week later.
+import { OFFLINE_MODE } from './offline.js'
 const CONFIGURED_INVITE =
   import.meta.env?.VITE_DISCORD_INVITE || 'https://discord.gg/Q4HB9TuQET'
 
@@ -42,10 +43,13 @@ function isDiscordInvite(url) {
   }
 }
 
-/** The community Discord invite, or '' when none is configured/valid. */
-export const DISCORD_INVITE = isDiscordInvite(CONFIGURED_INVITE) ? CONFIGURED_INVITE : ''
+/**
+ * The community Discord invite, or '' when none is configured/valid — and
+ * always '' in offline mode, which hides every Discord link and button.
+ */
+export const DISCORD_INVITE = !OFFLINE_MODE && isDiscordInvite(CONFIGURED_INVITE) ? CONFIGURED_INVITE : ''
 
-if (CONFIGURED_INVITE && !DISCORD_INVITE) {
+if (!OFFLINE_MODE && CONFIGURED_INVITE && !DISCORD_INVITE) {
   console.warn(
     `[gta6] Ignoring VITE_DISCORD_INVITE — "${CONFIGURED_INVITE}" is not a discord.gg or ` +
       'discord.com/invite link, so the Join Discord button is hidden.',

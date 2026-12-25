@@ -4,6 +4,7 @@ import { isAdmin } from '../config/admin.js'
 import { DISCORD_INVITE } from '../config/community.js'
 import DiscordIcon from './DiscordIcon.jsx'
 import { track } from '../firebase.js'
+import { OFFLINE_MODE } from '../config/offline.js'
 import { getAdminToken, setAdminToken } from '../lib/adminToken.js'
 import { recordVisit } from '../api/visits.js'
 import {
@@ -137,7 +138,8 @@ function resolveMedia(url) {
     /* not a URL we recognise */
   }
 
-  if (/\.(mp4|webm|ogg|mov)(\?.*)?$/i.test(url)) return { kind: 'file' }
+  // blob: URLs are clips uploaded to this device (src/offline/storage.js).
+  if (/^blob:/i.test(url) || /\.(mp4|webm|ogg|mov)(\?.*)?$/i.test(url)) return { kind: 'file' }
   return { kind: 'link' }
 }
 
@@ -508,7 +510,8 @@ function ClipCard({ clip, liked, onToggleLike, userId, profileUrl, admin, onDele
   const viewedRef = useRef(false)
 
   const media = resolveMedia(clip.videoUrl)
-  const embed = media.embedSrc
+  // Offline: third-party players are not loaded; the link card below stands in.
+  const embed = OFFLINE_MODE ? null : media.embedSrc
   const direct = media.kind === 'file'
   // A clip can point at Twitch two ways: the shared link itself is a Twitch URL,
   // or the poster gave their channel alongside an uploaded file. Either way the

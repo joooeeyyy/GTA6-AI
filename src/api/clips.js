@@ -1,9 +1,9 @@
 // Client for the GTA 6 "Clips" community feed — players share gameplay videos
-// and comment on them. Backed by the gta6 node on the MatrendBackEnd
-// (GTA6VideoController, Firestore: gta6/feed/videos). All paths are relative so
-// they go through the Vite dev proxy / Vercel rewrite to Railway, exactly like
-// the rest of src/api/gta6.js.
+// and comment on them. Served on this device by the local backend
+// (src/offline/localBackend.js); the relative /api paths never leave the browser.
 import { API } from '../config/api'
+import { auth } from '../offline/localAuth.js'
+import { putBlob } from '../offline/storage.js'
 
 /**
  * Fetch a page of shared clips, newest first.
@@ -71,9 +71,8 @@ export async function shareClip({
 export const MAX_CLIP_BYTES = 200 * 1024 * 1024
 
 /**
- * Upload a clip file and publish it to the feed in one request. The backend puts
- * the file in Cloudflare R2 / Cloudinary and returns the created clip, so we never
- * hand a storage provider's SDK to the browser.
+ * Upload a clip file and publish it to the feed in one request. The local
+ * backend keeps the file on this device (IndexedDB) and returns the created clip.
  *
  * @param {object} opts
  * @param {File} opts.file the video file to upload
@@ -113,33 +112,20 @@ export function uploadAndShareClip({
     if (value) form.append(key, value)
   }
 
-  // XMLHttpRequest rather than fetch: it's the only way to get upload progress,
-  // and a clip can take a while on a home connection.
-  return new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest()
-    xhr.open('POST', API.gta6.videoUploadAndShare)
-    xhr.responseType = 'json'
+  return postUpload(API.gta6.videoUploadAndShare, form, onProgress, (body) => body?.videoId)
+}
 
-    if (onProgress) {
-      xhr.upload.onprogress = (e) => {
-        if (e.lengthComputable) onProgress((e.loaded / e.total) * 100)
-      }
-    }
-
-    xhr.onload = () => {
-      const body = parseBody(xhr)
-      if (xhr.status >= 200 && xhr.status < 300 && body?.videoId) {
-        resolve(body)
-      } else {
-        reject(new Error(body?.error || `Upload failed (HTTP ${xhr.status}).`))
-      }
-    }
-    xhr.onerror = () => reject(new Error('Network error while uploading. Check your connection.'))
-    xhr.onabort = () => reject(new Error('Upload cancelled.'))
-    xhr.ontimeout = () => reject(new Error('Upload timed out.'))
-
-    xhr.send(form)
-  })
+// Uploads are stored on this device by the local backend (src/offline/), which
+// answers through fetch. The old XMLHttpRequest path existed only to report
+// network upload progress; a local write has none, so progress jumps to 100.
+export async function postUpload(url, form, onProgress, accepted) {
+  const res = await fetch(url, { method: 'POST', body: form })
+  const body = await res.json().catch(() => null)
+  if (res.ok && accepted(body)) {
+    onProgress?.(100)
+    return body
+  }
+  throw new Error(body?.error || `Upload failed (HTTP ${res.status}).`)
 }
 
 /**
@@ -157,21 +143,9 @@ export async function uploadClipFile(file) {
   return data
 }
 
-// `responseType = 'json'` gives us a parsed object on success, but error bodies from
-// a proxy hop can still arrive as text — fall back to parsing by hand.
-function parseBody(xhr) {
-  if (xhr.response && typeof xhr.response === 'object') return xhr.response
-  try {
-    return JSON.parse(xhr.responseText)
-  } catch {
-    return null
-  }
-}
-
 /**
  * Delete a clip (admin only). Removes the Firestore doc and its comments, taking
- * the clip out of the feed. The uploaded file itself stays in R2 — this unlists,
- * it doesn't scrub storage.
+ * the clip out of the feed, and its stored file with it.
  *
  * Returns a tagged result rather than a bare boolean so the caller can react to
  * *why* it failed — a rejected token needs a re-prompt, a 404 does not.
@@ -214,8 +188,6 @@ async function bump(url, { authenticated = false } = {}) {
   try {
     const headers = {}
     if (authenticated) {
-      // Imported lazily so the clips API still works where Firebase is absent.
-      const { auth } = await import('../firebase.js')
       const current = auth?.currentUser
       if (!current) {
         const error = new Error('Sign in to upvote.')
@@ -256,10 +228,9 @@ export async function fetchComments(id, limit = 50) {
 /**
  * Post a comment.
  *
- * The backend now takes the author from a verified Firebase ID token rather than from the body
- * (see Gta6Identity on the server), so a signed-in reader must send one or their comment is
- * recorded as anonymous. userId/username in the body are ignored by the server and kept here
- * only so older callers do not break.
+ * Handled by the local backend (src/offline/localBackend.js), which attributes the comment
+ * to the signed-in local profile; userId/username in the body are kept only so older
+ * callers do not break.
  *
  * Signing in is not required: an unauthenticated comment is accepted and attributed to
  * "anonymous". What is no longer possible is claiming a name you have not proved.
@@ -268,12 +239,10 @@ export async function addComment(id, { text, userId, username, userProfileImageU
   try {
     const headers = { 'Content-Type': 'application/json' }
     try {
-      // Imported lazily so the clips API keeps working in contexts with no Firebase app.
-      const { auth } = await import('../firebase.js')
       const current = auth?.currentUser
       if (current) headers.Authorization = `Bearer ${await current.getIdToken()}`
     } catch {
-      /* No session, or Firebase unavailable — post anonymously. */
+      /* No session — post anonymously. */
     }
 
     const res = await fetch(API.gta6.videoComments(id), {
@@ -303,22 +272,14 @@ export async function addComment(id, { text, userId, username, userProfileImageU
 }
 
 /**
- * Put a poster frame in storage and return a URL a crawler can fetch.
+ * Keep a poster frame for a clip about to be posted.
  *
- * The backend's upload endpoint will not take this: it rejects anything whose
- * content type is not video/*, and stores what it accepts under a .mp4 key
- * with a video/mp4 content type — a JPEG served as video/mp4 is no use as an
- * og:image. So the poster goes straight to Firebase Storage, the same bucket
- * the clips themselves live in, exactly as the admin map editor already
- * uploads marker images.
+ * Stored in this browser's IndexedDB; the returned `local-blob:` reference is
+ * saved as the clip's thumbnailUrl and turned back into a displayable URL by
+ * the local backend whenever the clip is read.
  *
- * getDownloadURL hands back a tokenised URL that is readable without
- * credentials, which is the requirement here: Facebook's crawler is
- * unauthenticated.
- *
- * Returns null rather than throwing on any failure — storage rules may refuse
- * an unauthenticated writer, and a missing poster must not stop a clip from
- * being posted.
+ * Returns null rather than throwing on any failure — a missing poster must not
+ * stop a clip from being posted.
  *
  * @param {Blob} blob a JPEG from extractPosterFrame
  * @returns {Promise<string | null>}
@@ -326,18 +287,9 @@ export async function addComment(id, { text, userId, username, userProfileImageU
 export async function uploadPosterFrame(blob) {
   if (!blob) return null
   try {
-    const [{ storage }, { ref, uploadBytes, getDownloadURL }] = await Promise.all([
-      import('../firebase.js'),
-      import('firebase/storage'),
-    ])
-    const name = `gta6/clip-posters/${Date.now()}-${Math.random().toString(36).slice(2, 10)}.jpg`
-    const target = ref(storage, name)
-    // contentType explicitly: without it the SDK guesses from the (absent)
-    // filename on a Blob and Facebook then refuses the image.
-    await uploadBytes(target, blob, { contentType: 'image/jpeg' })
-    return await getDownloadURL(target)
+    return await putBlob(blob)
   } catch (err) {
-    console.warn('[gta6] poster upload failed:', err?.message)
+    console.warn('[gta6] poster save failed:', err?.message)
     return null
   }
 }

@@ -1,8 +1,8 @@
 // Client for photos and videos attached to a map pin — "what this location
-// actually looks like", each with a comment. Backed by GTA6PinMediaController on
-// the MatrendBackEnd (Firestore: gta6/pins/markers/{markerId}/media), and stored
-// in the same R2 / Cloudinary bucket as the community clips.
+// actually looks like", each with a comment. Stored on this device by the
+// local backend (src/offline/localBackend.js).
 import { API } from '../config/api'
+import { postUpload } from './clips.js'
 
 /** Caps mirrored from GTA6PinMediaController, so we can reject before uploading. */
 export const MAX_PIN_IMAGE_BYTES = 15 * 1024 * 1024
@@ -95,30 +95,7 @@ export function attachPinMedia({
     if (value) form.append(key, value)
   }
 
-  // XMLHttpRequest rather than fetch, for the same reason as clip uploads: it is
-  // the only way to report progress, and a phone video takes a while.
-  return new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest()
-    xhr.open('POST', API.gta6.pinMediaUpload(markerId))
-    xhr.responseType = 'json'
-
-    if (onProgress) {
-      xhr.upload.onprogress = (e) => {
-        if (e.lengthComputable) onProgress((e.loaded / e.total) * 100)
-      }
-    }
-
-    xhr.onload = () => {
-      const body = xhr.response && typeof xhr.response === 'object' ? xhr.response : null
-      if (xhr.status >= 200 && xhr.status < 300 && body?.mediaId) resolve(body)
-      else reject(new Error(body?.error || `Upload failed (HTTP ${xhr.status}).`))
-    }
-    xhr.onerror = () => reject(new Error('Network error while uploading. Check your connection.'))
-    xhr.onabort = () => reject(new Error('Upload cancelled.'))
-    xhr.ontimeout = () => reject(new Error('Upload timed out.'))
-
-    xhr.send(form)
-  })
+  return postUpload(API.gta6.pinMediaUpload(markerId), form, onProgress, (body) => body?.mediaId)
 }
 
 /**

@@ -17,6 +17,8 @@
 // comes from the video host, and `gameCategory` / `contentCategory` fall back
 // to sensible defaults (see below) because clips are not categorised yet.
 
+import { OFFLINE_MODE } from '../../config/offline.js'
+
 /**
  * Does `host` sit on `domain`?
  *
@@ -163,6 +165,8 @@ const TWITCH_RESERVED_PATHS = new Set([
  */
 export function thumbnailFor(gameplay) {
   if (gameplay?.thumbnailUrl) return gameplay.thumbnailUrl
+  // Offline: only stills stored on this device; never a remote image CDN.
+  if (OFFLINE_MODE) return null
   const url = gameplay?.sourceUrl
   if (!url) return null
   try {
@@ -212,6 +216,8 @@ export function thumbnailFor(gameplay) {
  * decides whether a crawler can play the file (api/play-meta.js).
  */
 export function isDirectVideo(url) {
+  // blob: URLs are clips uploaded to this device (see src/offline/storage.js).
+  if (/^blob:/i.test(url || '')) return true
   return /\.(mp4|webm|ogg|mov|m4v)(\?|$)/i.test(url || '')
 }
 
