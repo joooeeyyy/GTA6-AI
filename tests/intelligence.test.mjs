@@ -147,6 +147,19 @@ test('app-data knowledge base (map markers + missions)', () => {
   assert.match(as.ask('tell me about harbor clinic').reply, /Harbor Clinic is a hospital/)
 })
 
+test('list and plan match mixed-case categories (app layers use "Stunt Jump")', () => {
+  const k = knowledgeFromAppData({
+    markers: [
+      { id: 'j1', name: 'Stunt Jump #1', category: 'Stunt Jump', x: 0, y: 0 },
+      { id: 'j2', name: 'Stunt Jump #2', category: 'Stunt Jump', x: 5, y: 5 },
+      { id: 'c1', name: 'Playing Card #1', category: 'Collectible', x: 9, y: 9 },
+    ],
+  })
+  const r = new Assistant({ kb: k }).ask('list all stunt jumps')
+  assert.deepEqual(r.items.sort(), ['j1', 'j2'])
+  assert.match(r.reply, /2 matches/)
+})
+
 test('knowledge base validates entries', () => {
   const k = new KnowledgeBase()
   assert.throws(() => k.add({ id: 'x' }), /needs id, type and name/)

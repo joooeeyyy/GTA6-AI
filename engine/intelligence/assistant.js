@@ -227,7 +227,7 @@ export class Assistant {
     if (!ctx.position) return { action: 'clarify', reply: 'I need your current position to plan a run.' }
     const named = cmd ? cmd.stops : extractStops(text)
     const s = normalize(text)
-    const kindWords = this.kb.categories().filter((c) => new RegExp(`\\b${c.split(' ')[0]}`).test(s))
+    const kindWords = this.kb.categories().filter((c) => mentionsCategory(s, c))
     const wantsCollectibles = /\b(collectibles?|items|relics?|reels?|fragments?|everything|valuable)\b/.test(s)
     let items = [], mode
     if (!wantsCollectibles && named.length) {
@@ -304,7 +304,7 @@ export class Assistant {
   _list(text, explanation) {
     const s = normalize(text)
     let type = /mission/.test(s) ? 'mission' : /collectible|item/.test(s) ? 'collectible' : /district/.test(s) && !/\bin\b/.test(s) ? 'district' : null
-    const category = this.kb.categories().find((c) => new RegExp(`\\b${c.split(' ')[0]}`).test(s))
+    const category = this.kb.categories().find((c) => mentionsCategory(s, c))
     const inDistrict = s.match(/\bin (?:the )?([a-z ]+?)(?: district)?$/)?.[1]
     let district = null
     if (inDistrict) {
@@ -354,6 +354,13 @@ export class Assistant {
     }
     return { action: 'clarify', reply: 'I did not understand that. Type "help" to see what I can do.' }
   }
+}
+
+// Whether normalized text `s` mentions category `c`, by the category's first
+// word ("stunt jumps" mentions "Stunt Jump"). Case-insensitive and regex-safe.
+function mentionsCategory(s, c) {
+  const w = normalize(c).split(/\s+/)[0]
+  return w.length >= 3 && new RegExp(`\\b${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`).test(s)
 }
 
 function describeConstraints(c) {
