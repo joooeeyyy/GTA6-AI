@@ -66,3 +66,8 @@ temporarily log `map.mouseEventToLatLng` clicks (remember Leaflet's y is flipped
 Use original branding only — no "GTA" / "Grand Theft Auto" trademarks in the name, domain,
 or logo. Don't host ripped assets beyond fair-use thumbnails. No leaked/datamined content.
 Follow Rockstar's Fan Content policy. Never build online cheats/mod menus.
+
+## License
+
+The source code is released under the [MIT License](LICENSE), copyright (c) 2026 Joseph Okon Etim.
+The Grand Theft Auto V map files in `public/` are **not** covered: they belong to Rockstar Games and are excluded from the license. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
